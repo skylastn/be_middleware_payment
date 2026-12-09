@@ -5,6 +5,7 @@ namespace App\Services\Payment;
 use App\Enums\DirectFlow;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentModeType;
+use App\Enums\StripePaymentMethodType;
 use App\Enums\SurchargeMode;
 use App\Exceptions\StripeApiException;
 use App\Http\Helper\FormatHelper;
@@ -245,7 +246,10 @@ class StripeService
         // paymentMethod determines which Stripe methods to show on the hosted page.
         //   'all' or empty → show all common enabled methods (card, fpx, grabpay, link)
         //   specific value  → only that method (e.g. 'card', 'fpx', 'grabpay')
-        $paymentMethod = strtolower(trim($request->input('paymentMethod') ?? $request->input('payment_method') ?? ''));
+        //   middleware payment method key (e.g. 'CARD_STRIPE') → mapped by StripePaymentMethodType::fromName()
+        $paymentMethod = StripePaymentMethodType::fromName(
+            $request->input('paymentMethod') ?? $request->input('payment_method')
+        );
 
         $lineItems = [
             [
@@ -299,11 +303,9 @@ class StripeService
             ];
         }
 
-        if (empty($paymentMethod) || $paymentMethod === 'all') {
-            $params['payment_method_types'] = ['card', 'fpx', 'grabpay', 'link'];
-        } else {
-            $params['payment_method_types'] = [$paymentMethod];
-        }
+        $params['payment_method_types'] = $paymentMethod
+            ? [$paymentMethod->value]
+            : StripePaymentMethodType::defaultCheckoutValues();
 
         // Pass common customer fields so the Stripe hosted page is pre-filled (like Duitku customerDetail)
         // This gives a better "snap / payment page" experience without forcing direct card handling.

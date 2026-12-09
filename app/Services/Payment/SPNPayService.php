@@ -120,6 +120,11 @@ class SPNPayService
     public function createOrderPaymentSPNPay(Request $request, Project $project, Order $order): array
     {
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $request->paymentGatewayId);
+        if (! FormatHelper::isNotEmpty($paymentRepo)) {
+            throw new Exception('Payment Repository Not Found');
+        }
+        $repoValue = $paymentRepo->getValue() ?? [];
+
         $paymemtMethod = PaymentMethod::where('key', $request->paymentMethod)
             ->whereHas('payment_gateway', fn ($q) => $q->where('key', 'spnpay'))
             ->first();
@@ -127,7 +132,7 @@ class SPNPayService
             throw new Exception('Sorry Payment Method Unavailable');
         }
 
-        $url = $paymentRepo['url_spnpay'].'/'.$paymemtMethod->key;
+        $url = ($repoValue['url_spnpay'] ?? '').'/'.$paymemtMethod->key;
         $requestOrder = json_decode($order->request);
 
         $params['bankCode'] = $paymemtMethod->bankCode;
@@ -142,11 +147,10 @@ class SPNPayService
         ];
         $order->setRequest(json_encode($params));
         $order->setPaymentMethod($request->paymentMethod ?? '');
-        $signature = hash_hmac('sha512', $paymentRepo['spnpay_secretkey'].json_encode($params), $paymentRepo['spnpay_token']);
-        // $signature = hash_hmac('sha512',  $config['secretKey'] . $order->request, $config['token']);
+        $signature = hash_hmac('sha512', ($repoValue['spnpay_secretkey'] ?? '').json_encode($params), (string) ($repoValue['spnpay_token'] ?? ''));
         $header = [
-            'On-Key: '.$paymentRepo['spnpay_secretkey'],
-            'On-Token: '.$paymentRepo['spnpay_token'],
+            'On-Key: '.($repoValue['spnpay_secretkey'] ?? ''),
+            'On-Token: '.($repoValue['spnpay_token'] ?? ''),
             'On-Signature: '.$signature,
             'Accept: application/json',
             'Content-Type: application/json',
@@ -166,8 +170,8 @@ class SPNPayService
             $response = Http::timeout(30)
                 ->retry(2, 1000)
                 ->withHeaders([
-                    'On-Key' => $paymentRepo['spnpay_secretkey'],
-                    'On-Token' => $paymentRepo['spnpay_token'],
+                    'On-Key' => $repoValue['spnpay_secretkey'] ?? '',
+                    'On-Token' => $repoValue['spnpay_token'] ?? '',
                     'On-Signature' => $signature,
                     'Accept' => 'application/json',
                     'Content-Type' => 'application/json',
