@@ -7,6 +7,7 @@ use App\Enums\SurchargeMode;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\PaymentRepository;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class PaymentRepoSeeder extends Seeder
 {
@@ -220,7 +221,7 @@ class PaymentRepoSeeder extends Seeder
                     $needsUpdate = true;
                 }
             }
-            if ($mode === PaymentModeType::sandbox && isset($paprikaValue['base_url']) && str_contains($paprikaValue['base_url'], 'sandbox.paprika.id')) {
+            if ($mode === PaymentModeType::sandbox && isset($paprikaValue['base_url']) && Str::contains($paprikaValue['base_url'], 'sandbox.paprika.id')) {
                 $paprikaValue['base_url'] = 'https://staging-gateway.paprika.co.id';
                 $needsUpdate = true;
             }

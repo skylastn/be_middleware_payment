@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Mockery;
@@ -772,10 +773,16 @@ class BankAgiIntegrationTest extends PaymentTestCase
         $this->fakeBank();
         $this->createOrder()->assertOk();
         $this->getJson('/api/order/checkOrderStatus?reference=AGIT-INV-001', ['Token' => $this->project->getValue()])
-            ->assertOk()->assertJsonPath('data.latestTransactionStatus', '00');
+            ->assertOk()
+            ->assertJsonPath('data.status', 'SUCCESS')
+            ->assertJsonPath('data.gateway_status', '00')
+            ->assertJsonPath('data.raw.latestTransactionStatus', '00');
         $clientToken = (new RedisService)->generatePaymentToken($this->project->getAttribute('id'), $this->project->getValue(), 'AGIT-INV-001');
         $this->getJson('/api/client/order/checkOrderStatus?reference=AGIT-INV-001', ['Token' => $clientToken])
-            ->assertOk()->assertJsonPath('data.latestTransactionStatus', '00');
+            ->assertOk()
+            ->assertJsonPath('data.status', 'SUCCESS')
+            ->assertJsonPath('data.gateway_status', '00')
+            ->assertJsonPath('data.raw.latestTransactionStatus', '00');
         Http::assertSent(fn (ClientRequest $request) => str_ends_with($request->url(), '/qr-mpm-query') && $request['serviceCode'] === '18'
             && $request['originalReferenceNo'] === 'API000562794'
             && $request['additionalInfo']['billNumber'] === '7000000000000000000710730');
@@ -1034,7 +1041,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
         });
         $this->createOrder()->assertStatus(400);
         Http::assertSentCount(2);
-        Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), 'attacker.test'));
+        Http::assertNotSent(fn (ClientRequest $request) => Str::contains($request->url(), 'attacker.test'));
         $this->assertSame(0, Order::count());
     }
 

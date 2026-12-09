@@ -4,6 +4,7 @@ namespace App\Http\Helper;
 
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 class FormatHelper
 {
@@ -35,8 +36,7 @@ class FormatHelper
                 // return preg_match("/$ptn/i", $string);
                 // break;
             case 'string':
-                return str_contains($value, $needle);
-                break;
+                return Str::contains($value, $needle);
             default:
                 return false;
         }

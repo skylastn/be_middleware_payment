@@ -4,18 +4,25 @@ namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentModeType;
+use App\Enums\ProjectSlug;
 use App\Enums\UserRole;
+use App\Http\Controllers\Api\OrderController;
 use App\Jobs\SendMerchantCallback;
 use App\Model\Entity\Order;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
 use App\Model\Entity\User;
+use App\Model\Response\Order\OrderStatusResource;
 use App\Services\Network\NetworkService;
+use App\Services\Payment\DuitkuService;
 use App\Services\Payment\MidtransService;
+use App\Services\Payment\OrderService;
 use App\Services\Payment\XenditService;
+use App\Services\System\ProjectService;
 use App\Services\System\RedisService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -66,14 +73,28 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
         Http::fake([
             'https://api.sandbox.midtrans.com/v2/MTD-INV-001/status' => Http::response([
                 'order_id' => 'MTD-INV-001',
+                'transaction_id' => 'trx_mtd_001',
                 'transaction_status' => 'settlement',
+                'gross_amount' => '50000.00',
+                'payment_type' => 'qris',
+                'currency' => 'IDR',
+                'settlement_time' => '2026-12-09 09:00:00',
             ], 200),
         ]);
 
         $this->withHeader('Token', $project->value)
             ->getJson('/api/order/checkOrderStatus?reference=MTD-INV-001')
             ->assertStatus(200)
-            ->assertJsonPath('data.transaction_status', 'settlement');
+            ->assertJsonPath('data.reference', 'MTD-INV-001')
+            ->assertJsonPath('data.merchant_order_id', 'INV-001')
+            ->assertJsonPath('data.gateway', 'midtrans')
+            ->assertJsonPath('data.status', 'SUCCESS')
+            ->assertJsonPath('data.gateway_status', 'settlement')
+            ->assertJsonPath('data.gateway_reference', 'trx_mtd_001')
+            ->assertJsonPath('data.amount', 50000)
+            ->assertJsonPath('data.currency', 'IDR')
+            ->assertJsonPath('data.payment_method', 'qris')
+            ->assertJsonPath('data.raw.transaction_status', 'settlement');
 
         $clientToken = app(RedisService::class)->generatePaymentToken(
             $project->id,
@@ -85,7 +106,10 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
         $this->withHeader('Token', $clientToken)
             ->getJson('/api/client/order/checkOrderStatus?reference=MTD-INV-001')
             ->assertStatus(200)
-            ->assertJsonPath('data.transaction_status', 'settlement');
+            ->assertJsonPath('data.gateway', 'midtrans')
+            ->assertJsonPath('data.status', 'SUCCESS')
+            ->assertJsonPath('data.gateway_status', 'settlement')
+            ->assertJsonPath('data.raw.transaction_status', 'settlement');
     }
 
     public function test_xendit_check_order_status_works_via_invoice_id(): void
@@ -132,13 +156,26 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
                 'id' => 'inv_xendit_123',
                 'external_id' => 'XND-INV-001',
                 'status' => 'PAID',
+                'amount' => 75000,
+                'currency' => 'IDR',
+                'payment_channel' => 'QRIS',
+                'paid_at' => '2026-12-09T02:00:00.000Z',
             ], 200),
         ]);
 
         $this->withHeader('Token', $project->value)
             ->getJson('/api/order/checkOrderStatus?reference=XND-INV-001')
             ->assertStatus(200)
-            ->assertJsonPath('data.status', 'PAID');
+            ->assertJsonPath('data.reference', 'XND-INV-001')
+            ->assertJsonPath('data.merchant_order_id', 'INV-001')
+            ->assertJsonPath('data.gateway', 'xendit')
+            ->assertJsonPath('data.status', 'SUCCESS')
+            ->assertJsonPath('data.gateway_status', 'PAID')
+            ->assertJsonPath('data.gateway_reference', 'inv_xendit_123')
+            ->assertJsonPath('data.amount', 75000)
+            ->assertJsonPath('data.currency', 'IDR')
+            ->assertJsonPath('data.payment_method', 'QRIS')
+            ->assertJsonPath('data.raw.status', 'PAID');
     }
 
     public function test_unsupported_gateway_check_order_status_returns_clear_error(): void
@@ -341,5 +378,107 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
 
         $xenditService = new XenditService(networkService: $xenditNetwork);
         $this->assertSame('PAID', $xenditService->checkStatus($xenditOrder)['status']);
+    }
+
+    public function test_order_status_resource_normalizes_duitku_and_stripe_responses(): void
+    {
+        $duitkuOrder = new Order([
+            'reference' => 'DTK-INV-001',
+            'payment_method' => 'BC',
+            'amount' => 10000,
+            'status' => OrderStatus::PENDING,
+        ]);
+
+        $duitkuResolved = (new OrderStatusResource($duitkuOrder, ProjectSlug::DUITKU, (object) [
+            'merchantOrderId' => 'DTK-INV-001',
+            'reference' => 'DS2026001',
+            'amount' => '10000',
+            'statusCode' => '00',
+            'statusMessage' => 'SUCCESS',
+        ]))->resolve();
+
+        $this->assertSame('DTK-INV-001', $duitkuResolved['reference']);
+        $this->assertSame('INV-001', $duitkuResolved['merchant_order_id']);
+        $this->assertSame('duitku', $duitkuResolved['gateway']);
+        $this->assertSame('SUCCESS', $duitkuResolved['status']);
+        $this->assertSame('00', $duitkuResolved['gateway_status']);
+        $this->assertSame('DS2026001', $duitkuResolved['gateway_reference']);
+        $this->assertSame(10000.0, $duitkuResolved['amount']);
+        $this->assertSame('IDR', $duitkuResolved['currency']);
+
+        $stripeOrder = new Order([
+            'reference' => 'STR-INV-002',
+            'payment_method' => 'card',
+            'amount' => 150,
+            'status' => OrderStatus::PENDING,
+        ]);
+
+        $stripeResolved = (new OrderStatusResource($stripeOrder, ProjectSlug::STRIPE, (object) [
+            'id' => 'cs_test_123',
+            'object' => 'checkout.session',
+            'payment_status' => 'paid',
+            'status' => 'complete',
+            'amount_total' => 15450,
+            'currency' => 'myr',
+            'payment_method_types' => ['card'],
+            'created' => 1765242000,
+        ]))->resolve();
+
+        $this->assertSame('STR-INV-002', $stripeResolved['reference']);
+        $this->assertSame('INV-002', $stripeResolved['merchant_order_id']);
+        $this->assertSame('stripe', $stripeResolved['gateway']);
+        $this->assertSame('SUCCESS', $stripeResolved['status']);
+        $this->assertSame('paid', $stripeResolved['gateway_status']);
+        $this->assertSame('cs_test_123', $stripeResolved['gateway_reference']);
+        $this->assertSame(154.5, $stripeResolved['amount']);
+        $this->assertSame('MYR', $stripeResolved['currency']);
+        $this->assertSame('card', $stripeResolved['payment_method']);
+        $this->assertNotNull($stripeResolved['paid_at']);
+    }
+
+    public function test_order_controller_check_order_status_uses_injected_gateway_services(): void
+    {
+        $order = new Order([
+            'reference' => 'DTK-DI-001',
+            'payment_method' => 'BC',
+            'amount' => 15000,
+            'status' => OrderStatus::PENDING,
+        ]);
+
+        $project = new Project(['type' => 'DTK', 'slug' => 'duitku']);
+
+        $projectServiceMock = $this->createMock(ProjectService::class);
+        $projectServiceMock->expects($this->once())->method('checkKey')->willReturn($project);
+
+        $orderServiceMock = $this->createMock(OrderService::class);
+        $orderServiceMock->expects($this->once())
+            ->method('detailByReferenceAndKey')
+            ->with('DTK-DI-001', 'DTK')
+            ->willReturn($order);
+
+        $duitkuMock = $this->createMock(DuitkuService::class);
+        $duitkuMock->expects($this->once())
+            ->method('checkStatus')
+            ->with($order)
+            ->willReturn((object) [
+                'reference' => 'DS-DI-001',
+                'amount' => '15000',
+                'statusCode' => '00',
+                'statusMessage' => 'SUCCESS',
+            ]);
+
+        $controller = new OrderController(
+            service: $orderServiceMock,
+            projectService: $projectServiceMock,
+            duitkuService: $duitkuMock,
+        );
+
+        $response = $controller->checkOrderStatus(Request::create('/api/order/checkOrderStatus', 'GET', ['reference' => 'DTK-DI-001']));
+        $payload = $response->getData(true);
+
+        $this->assertTrue($payload['status']);
+        $this->assertSame('duitku', $payload['data']['gateway']);
+        $this->assertSame('SUCCESS', $payload['data']['status']);
+        $this->assertSame('DS-DI-001', $payload['data']['gateway_reference']);
     }
 }

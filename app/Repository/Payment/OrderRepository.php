@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class OrderRepository extends BaseRepository
 {
@@ -87,7 +88,7 @@ class OrderRepository extends BaseRepository
         string|int|null $endTime
     ): Builder {
         if ($hour !== null && $hour !== '' && $startTime === null && $endTime === null) {
-            if (is_string($hour) && str_contains($hour, '-')) {
+            if (is_string($hour) && Str::contains($hour, '-')) {
                 [$s, $e] = explode('-', $hour, 2);
                 $startTime = trim($s);
                 $endTime = trim($e);

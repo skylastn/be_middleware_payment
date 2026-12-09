@@ -18,6 +18,7 @@ use App\Services\System\RedisService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use JsonException;
 use RuntimeException;
 
@@ -807,7 +808,7 @@ class BankAgiService
             } elseif ($character === '"') {
                 $quoted = true;
                 $minified .= $character;
-            } elseif (! str_contains(" \t\r\n", $character)) {
+            } elseif (! Str::contains(" \t\r\n", $character)) {
                 $minified .= $character;
             }
         }

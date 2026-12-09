@@ -9,6 +9,7 @@ use App\Http\Helper\LogHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Interface\RedisServiceInterface;
 use App\Model\Response\Order\OrderResource;
+use App\Model\Response\Order\OrderStatusResource;
 use App\Services\Payment\BankAgiService;
 use App\Services\Payment\DuitkuService;
 use App\Services\Payment\MidtransService;
@@ -140,16 +141,17 @@ class OrderController extends Controller
                 throw new Exception('Order Not Found');
             }
 
-            $result = match ($project->getSlug()) {
+            $slug = $project->getSlug();
+            $raw = match ($slug) {
                 ProjectSlug::DUITKU => $this->duitkuService->checkStatus($order),
                 ProjectSlug::MIDTRANS => $this->midtransService->checkStatus($order),
                 ProjectSlug::XENDIT => $this->xenditService->checkStatus($order),
                 ProjectSlug::STRIPE => $this->stripeService->checkStatus($order),
                 ProjectSlug::BANK_AGI => $this->bankAgiService->checkStatus($order),
-                default => throw new Exception("Status check is not supported for gateway: {$project->getSlug()->value}"),
+                default => throw new Exception("Status check is not supported for gateway: {$slug->value}"),
             };
 
-            return ResponseHelper::successResponse($result);
+            return ResponseHelper::successResponse(new OrderStatusResource($order, $slug, $raw));
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
 
