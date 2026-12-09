@@ -13,9 +13,9 @@ class AdminAuthController extends Controller
 {
     private AdminAuthService $authService;
 
-    public function __construct(?AdminAuthService $authService = null)
+    public function __construct(AdminAuthService $authService)
     {
-        $this->authService = $authService ?? new AdminAuthService();
+        $this->authService = $authService;
     }
 
     public function login(LoginRequest $request): JsonResponse

@@ -28,14 +28,18 @@ class SPNPayService
 
     private OrderHistoryService $orderHistoryService;
 
+    private OrderService $orderService;
+
     public function __construct(
-        ?PaymentRepositoryService $paymentRepositoryService = null,
-        ?RedisServiceInterface $redisService = null,
-        ?OrderHistoryService $orderHistoryService = null
+        PaymentRepositoryService $paymentRepositoryService,
+        RedisServiceInterface $redisService,
+        OrderHistoryService $orderHistoryService,
+        OrderService $orderService
     ) {
-        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->redisService = $redisService;
+        $this->orderHistoryService = $orderHistoryService;
+        $this->orderService = $orderService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -91,7 +95,7 @@ class SPNPayService
         ];
 
         $req['request'] = json_encode($params);
-        $order = Order::createAndFind($req);
+        $order = $this->orderService->createAndFind($req);
 
         $order->url = $paymentUrl;
         $order->setValue(null);
@@ -235,12 +239,12 @@ class SPNPayService
             'callback_order_spnpay'
         );
         $reference = $request->input('responseData.merchantRef') ?? $request->input('merchantRef') ?? '';
-        $order = Order::where('reference', $reference)->orderBy('id', 'DESC')->first();
+        $order = $this->orderService->latestById($reference);
 
         if (! FormatHelper::isNotEmpty($order)) {
             throw new Exception('Order not found');
         }
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->findOrFailCustom($order->id);
 
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
         if (FormatHelper::isNotEmpty($paymentRepo)) {

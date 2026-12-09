@@ -8,8 +8,8 @@ Stripe provides international payment infrastructure supporting Hosted Checkout,
 
 | Mode | Status | Technical Implementation in Codebase |
 |:---|:---:|:---|
-| **🪟 Stripe Hosted Checkout** | ✅ `Supported` | Invokes `Stripe\Checkout\Session::create()`, returning a hosted Stripe Checkout URL (`link`) with automatic mobile-responsive UI. |
-| **⚡ Direct Card / PaymentIntent API** | ✅ `Supported` | Creates a `PaymentIntent` server-side (`flow: "direct"`), tokenized securely on the client with **Stripe Elements / Mobile SDK** (`pm_xxx`), then confirmed via `/api/order/stripe/confirm`. |
+| **🪟 Stripe Hosted Checkout** | ✅ `Supported` | Calls the Stripe REST API directly (`POST https://api.stripe.com/v1/checkout/sessions`), returning a hosted Stripe Checkout URL (`link`) with automatic mobile-responsive UI. |
+| **⚡ Direct Card / PaymentIntent API** | ✅ `Supported` | Creates a `PaymentIntent` server-side via `POST /v1/payment_intents` (`flow: "direct"`), tokenized securely on the client with **Stripe Elements / Mobile SDK** (`pm_xxx`), then confirmed via `/api/order/stripe/confirm` (`POST /v1/payment_intents/{id}/confirm`). |
 
 ---
 

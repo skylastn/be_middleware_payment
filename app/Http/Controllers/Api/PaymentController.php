@@ -51,25 +51,25 @@ class PaymentController extends Controller
     private BankAgiService $bankAgiService;
 
     public function __construct(
-        ?PaymentService $paymentService = null,
-        ?OrderService $orderService = null,
-        ?DuitkuService $duitkuService = null,
-        ?MidtransService $midtransService = null,
-        ?XenditService $xenditService = null,
-        ?SPNPayService $spnPayService = null,
-        ?StripeService $stripeService = null,
-        ?PaprikaService $paprikaService = null,
-        ?BankAgiService $bankAgiService = null,
+        PaymentService $paymentService,
+        OrderService $orderService,
+        DuitkuService $duitkuService,
+        MidtransService $midtransService,
+        XenditService $xenditService,
+        SPNPayService $spnPayService,
+        StripeService $stripeService,
+        PaprikaService $paprikaService,
+        BankAgiService $bankAgiService,
     ) {
-        $this->paymentService = $paymentService ?? new PaymentService;
-        $this->orderService = $orderService ?? new OrderService;
-        $this->duitkuService = $duitkuService ?? new DuitkuService;
-        $this->midtransService = $midtransService ?? new MidtransService;
-        $this->xenditService = $xenditService ?? new XenditService;
-        $this->spnPayService = $spnPayService ?? new SPNPayService;
-        $this->stripeService = $stripeService ?? new StripeService;
-        $this->paprikaService = $paprikaService ?? new PaprikaService;
-        $this->bankAgiService = $bankAgiService ?? new BankAgiService;
+        $this->paymentService = $paymentService;
+        $this->orderService = $orderService;
+        $this->duitkuService = $duitkuService;
+        $this->midtransService = $midtransService;
+        $this->xenditService = $xenditService;
+        $this->spnPayService = $spnPayService;
+        $this->stripeService = $stripeService;
+        $this->paprikaService = $paprikaService;
+        $this->bankAgiService = $bankAgiService;
     }
 
     public function getPaymentCategory(Request $request): JsonResponse

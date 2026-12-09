@@ -14,8 +14,8 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
                   +-- Jobs (SendMerchantCallback, SendPayoutCallback, SendNotificationJob, ProcessAgiCallbackJob)
 ```
 
-- **Controllers** (`app/Http/Controllers/Api/`): Thin. Instantiate services in constructor, call service methods, wrap in `DB::beginTransaction()`/`DB::commit()`/`DB::rollback()`, return via `ResponseHelper`. `OrderController::store()` routes order creation by `ProjectSlug`.
-- **Services** (`app/Services/`): Business logic layer. Manual dependency instantiation (no DI container). `OrderService` manages order queries, summaries, and manual status/callback operations; `PayoutService` acts as strategy router for payouts; gateway-specific services handle provider integrations.
+- **Controllers** (`app/Http/Controllers/Api/`): Thin. Receive services via constructor injection, call service methods, wrap in `DB::beginTransaction()`/`DB::commit()`/`DB::rollback()`, return via `ResponseHelper`. `OrderController::store()` routes order creation by `ProjectSlug`.
+- **Services** (`app/Services/`): Business logic layer. Constructor dependency injection resolved by the container. `OrderService` manages order queries, summaries, and manual status/callback operations; `PayoutService` acts as strategy router for payouts; gateway-specific services handle provider integrations.
 - **Repositories** (`app/Repository/`): Data access layer. Extend `BaseRepository` with `modelClass()`. Domain-specific query methods.
 - **Models** (`app/Model/Entity/`): Domain entities. Use explicit getter/setter methods (Java-style), not Eloquent magic properties.
 - **Enums** (`app/Enums/`): Backed enums with `values()` static method and `fromName()` parser.
@@ -44,7 +44,8 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
 
 ### Services
 
-- Instantiate dependencies manually in `__construct()`. Do not use Laravel service container binding.
+- Declare dependencies as required constructor parameters (`PaymentRepositoryService $paymentRepositoryService`) and assign them; the container resolves them. Do not add `?Type $x = null` fallbacks like `$x ?? new Type` inside services, controllers, middleware or repositories.
+- A service that needs another domain's data goes through that domain's service (e.g. `OrderService`), never straight to its repository.
 - For payment gateway services, follow the implicit contract: order creation (`order()` or gateway-named method), `callback()`, `fetchHistory()`, and `checkStatus()` where supported (Duitku, Midtrans, Xendit, Stripe, Bank AGI).
 - Order creation is routed by `ProjectSlug` in `OrderController::store()` (and `ClientPaymentController::createPayment()`), while `OrderService` manages order queries, summaries, manual success, and callback resend. `PayoutService` routes payouts by `PayoutGateway`.
 

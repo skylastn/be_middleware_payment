@@ -20,8 +20,8 @@ class SendNotificationJob implements ShouldQueue
         //
     }
 
-    public function handle(): void
+    public function handle(NotificationService $notificationService): void
     {
-        NotificationService::sendNotification($this->reference);
+        $notificationService->sendNotification($this->reference);
     }
 }

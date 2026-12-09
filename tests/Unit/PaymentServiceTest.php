@@ -3,26 +3,30 @@
 namespace Tests\Unit;
 
 use App\Enums\PaymentModeType;
+use App\Enums\ProjectSlug;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
 use App\Services\Payment\PaymentService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
 
 class PaymentServiceTest extends TestCase
 {
     private PaymentService $paymentService;
+
     private PaymentGateway $gateway;
+
     private PaymentRepository $repo;
+
     private string $privateKeyPem;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->paymentService = new PaymentService();
+        $this->paymentService = app(PaymentService::class);
 
         $keyPair = openssl_pkey_new([
             'private_key_bits' => 2048,
@@ -39,7 +43,7 @@ class PaymentServiceTest extends TestCase
 
         $this->repo = PaymentRepository::create([
             'payment_gateway_id' => $this->gateway->id,
-            'key' => 'paprika_unit_' . uniqid(),
+            'key' => 'paprika_unit_'.uniqid(),
             'mode' => PaymentModeType::sandbox->value,
             'value' => [
                 'api_key_paprika' => 'test-api-key',
@@ -94,9 +98,9 @@ class PaymentServiceTest extends TestCase
             'version' => '1',
         ]);
 
-        $this->assertInstanceOf(\Illuminate\Http\Request::class, $result['request']);
+        $this->assertInstanceOf(Request::class, $result['request']);
         $this->assertInstanceOf(Project::class, $result['project']);
-        $this->assertEquals(\App\Enums\ProjectSlug::PAPRIKA, $result['slug']);
+        $this->assertEquals(ProjectSlug::PAPRIKA, $result['slug']);
         $this->assertEquals('Paprika Gateway', $result['gateway']);
         $this->assertEquals('1', $result['version']);
         $this->assertEquals(15000, $result['amount']);
@@ -114,9 +118,9 @@ class PaymentServiceTest extends TestCase
             'version' => '2',
         ]);
 
-        $this->assertInstanceOf(\Illuminate\Http\Request::class, $result['request']);
+        $this->assertInstanceOf(Request::class, $result['request']);
         $this->assertInstanceOf(Project::class, $result['project']);
-        $this->assertEquals(\App\Enums\ProjectSlug::PAPRIKA, $result['slug']);
+        $this->assertEquals(ProjectSlug::PAPRIKA, $result['slug']);
         $this->assertEquals('Paprika Gateway', $result['gateway']);
         $this->assertEquals('2', $result['version']);
         $this->assertEquals(20000, $result['amount']);

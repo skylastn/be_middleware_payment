@@ -17,10 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class ProjectService
 {
-    public function __construct(private ?ProjectRepository $projects = null)
-    {
-        $this->projects ??= new ProjectRepository;
-    }
+    public function __construct(private ProjectRepository $projects) {}
 
     public function checkKey(): Project
     {

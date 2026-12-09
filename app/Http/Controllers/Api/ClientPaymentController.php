@@ -49,27 +49,27 @@ class ClientPaymentController extends Controller
     private RedisServiceInterface $redisService;
 
     public function __construct(
-        ?OrderService $orderService = null,
-        ?PaymentService $paymentService = null,
-        ?DuitkuService $duitkuService = null,
-        ?StripeService $stripeService = null,
-        ?SPNPayService $spnPayService = null,
-        ?PaprikaService $paprikaService = null,
-        ?RedisServiceInterface $redisService = null,
-        ?BankAgiService $bankAgiService = null,
-        ?MidtransService $midtransService = null,
-        ?XenditService $xenditService = null,
+        OrderService $orderService,
+        PaymentService $paymentService,
+        DuitkuService $duitkuService,
+        StripeService $stripeService,
+        SPNPayService $spnPayService,
+        PaprikaService $paprikaService,
+        RedisServiceInterface $redisService,
+        BankAgiService $bankAgiService,
+        MidtransService $midtransService,
+        XenditService $xenditService,
     ) {
-        $this->orderService = $orderService ?? new OrderService;
-        $this->paymentService = $paymentService ?? new PaymentService;
-        $this->duitkuService = $duitkuService ?? new DuitkuService;
-        $this->midtransService = $midtransService ?? new MidtransService;
-        $this->xenditService = $xenditService ?? new XenditService;
-        $this->stripeService = $stripeService ?? new StripeService;
-        $this->spnPayService = $spnPayService ?? new SPNPayService;
-        $this->paprikaService = $paprikaService ?? new PaprikaService;
-        $this->bankAgiService = $bankAgiService ?? new BankAgiService;
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
+        $this->orderService = $orderService;
+        $this->paymentService = $paymentService;
+        $this->duitkuService = $duitkuService;
+        $this->stripeService = $stripeService;
+        $this->spnPayService = $spnPayService;
+        $this->paprikaService = $paprikaService;
+        $this->redisService = $redisService;
+        $this->bankAgiService = $bankAgiService;
+        $this->midtransService = $midtransService;
+        $this->xenditService = $xenditService;
     }
 
     public function detail(Request $request): JsonResponse

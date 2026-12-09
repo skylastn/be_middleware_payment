@@ -6,6 +6,7 @@ use App\Model\Entity\Order;
 use App\Repository\BaseRepository;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -198,6 +199,27 @@ class OrderRepository extends BaseRepository
     public function findById(int|string $id, array $with = []): ?Order
     {
         return $this->find($id, $with);
+    }
+
+    public function createOrder(array $data): Order
+    {
+        return Order::create($data);
+    }
+
+    public function latestById(string $reference): ?Order
+    {
+        return Order::where('reference', $reference)
+            ->orderBy('id', 'desc')
+            ->first();
+    }
+
+    public function latestByTypeWithoutEagerLoads(string $type, int $limit = 20): Collection
+    {
+        return Order::withoutEagerLoads()
+            ->where('type', $type)
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
     }
 
     public function createAndFind(array $data): Order

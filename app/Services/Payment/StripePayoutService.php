@@ -2,26 +2,29 @@
 
 namespace App\Services\Payment;
 
+use App\Exceptions\StripeApiException;
 use App\Http\Helper\LogHelper;
+use App\Http\Helper\StripeSignatureHelper;
 use App\Interface\PayoutGatewayInterface;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Payout;
+use App\Repository\Payment\StripeRepository;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Stripe\Exception\ApiErrorException;
-use Stripe\Exception\SignatureVerificationException;
-use Stripe\Payout as StripePayout;
-use Stripe\Stripe;
-use Stripe\Webhook;
 
 class StripePayoutService implements PayoutGatewayInterface
 {
     private PaymentRepositoryService $paymentRepositoryService;
 
-    public function __construct(PaymentRepositoryService $paymentRepositoryService)
-    {
+    private StripeRepository $stripeRepository;
+
+    public function __construct(
+        PaymentRepositoryService $paymentRepositoryService,
+        StripeRepository $stripeRepository,
+    ) {
         $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->stripeRepository = $stripeRepository;
     }
 
     public function execute(Payout $payout, array $bankDetails, string $mode): array
@@ -38,12 +41,10 @@ class StripePayoutService implements PayoutGatewayInterface
             throw new Exception('Stripe Secret Key Not Configured');
         }
 
-        Stripe::setApiKey($secretKey);
-
         $amountInCents = (int) round($payout->amount * 100);
 
         try {
-            $stripePayout = StripePayout::create([
+            $stripePayout = $this->stripeRepository->createPayout($secretKey, [
                 'amount' => $amountInCents,
                 'currency' => $payout->currency,
                 'description' => 'Payout '.$payout->reference,
@@ -53,12 +54,12 @@ class StripePayoutService implements PayoutGatewayInterface
             ]);
 
             return [
-                'transfer_id' => $stripePayout->id,
+                'transfer_id' => $stripePayout['id'] ?? null,
                 'message' => 'Stripe payout created.',
                 'gateway' => 'stripe',
-                'stripe_response' => $stripePayout->toArray(),
+                'stripe_response' => $stripePayout,
             ];
-        } catch (ApiErrorException $e) {
+        } catch (StripeApiException $e) {
             $message = match (true) {
                 Str::contains($e->getMessage(), 'insufficient funds')
                     || Str::contains($e->getMessage(), 'balance') => 'Platform balance is insufficient.',
@@ -97,11 +98,9 @@ class StripePayoutService implements PayoutGatewayInterface
                 continue;
             }
 
-            try {
-                $event = Webhook::constructEvent($payload, $sigHeader, $webhookSecret);
+            $event = StripeSignatureHelper::constructEvent($payload, $sigHeader, $webhookSecret);
+            if ($event !== null) {
                 break;
-            } catch (SignatureVerificationException $e) {
-                continue;
             }
         }
 
@@ -109,11 +108,13 @@ class StripePayoutService implements PayoutGatewayInterface
             throw new Exception('Invalid Stripe webhook signature');
         }
 
-        $status = $event->type;
+        $status = (string) ($event['type'] ?? '');
         $isSuccess = $status === 'payout.paid';
 
-        $reference = $event->data->object->reference
-            ?? $event->data->object->metadata['reference']
+        $eventObject = (array) ($event['data']['object'] ?? []);
+
+        $reference = $eventObject['reference']
+            ?? $eventObject['metadata']['reference']
             ?? null;
 
         if (empty($reference)) {

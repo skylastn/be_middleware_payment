@@ -34,15 +34,22 @@ class CallbackController extends Controller
 
     private PaprikaService $paprikaService;
 
-    public function __construct()
-    {
-        $this->spnPayService = new SPNPayService;
-        $this->duitkuService = new DuitkuService;
-        $this->xenditService = new XenditService;
-        $this->midtransService = new MidtransService;
-        $this->stripeService = new StripeService;
-        $this->payoutService = new PayoutService;
-        $this->paprikaService = new PaprikaService;
+    public function __construct(
+        SPNPayService $spnPayService,
+        DuitkuService $duitkuService,
+        XenditService $xenditService,
+        MidtransService $midtransService,
+        StripeService $stripeService,
+        PayoutService $payoutService,
+        PaprikaService $paprikaService,
+    ) {
+        $this->spnPayService = $spnPayService;
+        $this->duitkuService = $duitkuService;
+        $this->xenditService = $xenditService;
+        $this->midtransService = $midtransService;
+        $this->stripeService = $stripeService;
+        $this->payoutService = $payoutService;
+        $this->paprikaService = $paprikaService;
     }
 
     public function callbackTest(Request $request): JsonResponse

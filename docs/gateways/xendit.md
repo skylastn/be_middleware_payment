@@ -8,7 +8,7 @@ Xendit is a leading payment gateway across Southeast Asia supporting Hosted Invo
 
 | Mode | Status | Technical Implementation in Codebase |
 |:---|:---:|:---|
-| **🪟 XenInvoice (Hosted Checkout URL)** | ✅ `Supported` | Invokes `Xendit\Invoice\InvoiceApi->createInvoice()`, returning an official hosted invoice URL (`invoice_url`) and redirect link. |
+| **🪟 XenInvoice (Hosted Checkout URL)** | ✅ `Supported` | Calls the Xendit Invoice REST API (`POST https://api.xendit.co/v2/invoices`) directly, returning an official hosted invoice URL (`invoice_url`) and redirect link. |
 | **⚡ Direct API (Headless API)** | 🔄 `Via XenInvoice API` | Order creation routes through Xendit's Invoice API, providing multiple payment channels through a single checkout session. |
 
 ---

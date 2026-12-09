@@ -30,14 +30,20 @@ class WebhookController extends Controller
 
     private PaprikaService $paprikaService;
 
-    public function __construct()
-    {
-        $this->spnPayService = new SPNPayService;
-        $this->duitkuService = new DuitkuService;
-        $this->xenditService = new XenditService;
-        $this->midtransService = new MidtransService;
-        $this->stripeService = new StripeService;
-        $this->paprikaService = new PaprikaService;
+    public function __construct(
+        SPNPayService $spnPayService,
+        DuitkuService $duitkuService,
+        XenditService $xenditService,
+        MidtransService $midtransService,
+        StripeService $stripeService,
+        PaprikaService $paprikaService,
+    ) {
+        $this->spnPayService = $spnPayService;
+        $this->duitkuService = $duitkuService;
+        $this->xenditService = $xenditService;
+        $this->midtransService = $midtransService;
+        $this->stripeService = $stripeService;
+        $this->paprikaService = $paprikaService;
     }
 
     // public function webhookPaprika(Request $request): JsonResponse
@@ -50,12 +56,12 @@ class WebhookController extends Controller
     //         LogHelper::sendLog('Paprika Webhook', $request->all());
     //         $callback = $this->paprikaService->callback($request);
     //         DB::commit();
-    // 
+    //
     //         return $callback;
     //     } catch (Exception $ex) {
     //         DB::rollback();
     //         LogHelper::sendErrorLog($ex);
-    // 
+    //
     //         return ResponseHelper::failedResponse($ex->getMessage());
     //     }
     // }

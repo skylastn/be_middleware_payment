@@ -6,7 +6,7 @@ Arsitektur backend dirancang dengan pola **Decoupled Layered Architecture** yang
 
 ## 🏛️ Pola & Prinsip Utama
 
-1. **Explicit Dependency Instantiation (Manual DI)**: Dependensi diinstansiasi manual di `__construct()` service dan controller, menghindari overhead resolusi dynamic container di runtime Octane.
+1. **Constructor Dependency Injection**: Dependensi service, controller, middleware, dan repository dideklarasikan sebagai parameter constructor wajib (bertipe class) lalu di-resolve oleh container Laravel. Tidak memakai fallback `?Type $x = null` atau `$x ?? new Type`.
 2. **Gateway Strategy Router**: Transaksi pembayaran di-routing berdasarkan `ProjectSlug` di controller (`OrderController::store()` / `ClientPaymentController::createPayment()`) menuju adapter gateway terkait, sedangkan pencairan dinormalisasi melalui `PayoutService`.
 3. **Strict Transaction Boundary**: Setiap mutasi data di controller dibungkus dalam `DB::beginTransaction()`, `DB::commit()`, dan `DB::rollback()`.
 4. **Data Access Isolation**: Akses database murni diisolasi di Repository. Model/Entity tidak memuat query logic langsung.

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
 use App\Enums\UserRole;
-use App\Http\Controllers\Api\BankAgiController;
 use App\Interface\RedisServiceInterface;
 use App\Jobs\ProcessAgiCallbackJob;
 use App\Jobs\SendMerchantCallback;
@@ -21,6 +20,7 @@ use App\Services\System\RedisService;
 use Database\Seeders\PaymentGatewaySeeder;
 use Database\Seeders\PaymentMethodSeeder;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -383,7 +383,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
         $this->clearConfiguredDeviceId();
 
         $generate = function (): string {
-            $service = app(\App\Services\Payment\BankAgiService::class);
+            $service = app(BankAgiService::class);
             $method = new \ReflectionMethod($service, 'generateDeviceId');
             $method->setAccessible(true);
 
@@ -816,7 +816,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
         $response = $this->createOrder(['version' => '2'])->assertOk();
         $this->assertStringStartsWith('https://checkout.test/detailpayment?token=', $response->json('data.link'));
         $this->assertStringContainsString('reference=AGIT-INV-001', $response->json('data.link'));
-        $testData = (new PaymentService)->testCreateOrder($this->repository);
+        $testData = app(PaymentService::class)->testCreateOrder($this->repository);
         $this->assertSame('qris', $testData['request']->input('paymentMethod'));
     }
 
@@ -837,7 +837,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
         $history = Mockery::mock(OrderHistoryService::class);
         // createOrder already logged ORDER_CREATE_AGI; the callback adds the
         // WEBHOOK_AGI entry whose failure must roll the order status back.
-        $history->shouldReceive('log')->andReturnUsing(function ($order, $status, $source) use ($history) {
+        $history->shouldReceive('log')->andReturnUsing(function ($order, $status, $source) {
             if ($source === 'WEBHOOK_AGI') {
                 throw new RuntimeException('History database unavailable');
             }
@@ -848,8 +848,8 @@ class BankAgiIntegrationTest extends PaymentTestCase
         // Run the persisted update directly with the failing history service:
         // the queue job must roll back the order status when the history write
         // dies, and the failure is logged by failed() for retry handling.
-        $service = new BankAgiService(orderHistoryService: $history);
-        $request = \Illuminate\Http\Request::create('/api/bank/agi/notify-qris', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], json_encode($this->notification()));
+        $service = app(BankAgiService::class, ['orderHistoryService' => $history]);
+        $request = Request::create('/api/bank/agi/notify-qris', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], json_encode($this->notification()));
 
         try {
             DB::transaction(fn () => $service->callback($request), 3);
@@ -994,7 +994,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
             ->push(['responseCode' => '2007300', 'accessToken' => 'second-token', 'expiresIn' => '900'])
             ->push(['responseCode' => '2007300', 'accessToken' => 'third-token', 'expiresIn' => '900']),
         ]);
-        $service = new BankAgiService;
+        $service = app(BankAgiService::class);
         $this->assertSame('first-token', $service->getB2BToken($this->repository)['accessToken']);
         $this->assertSame('first-token', $service->getB2BToken($this->repository)['accessToken']);
         Http::assertSentCount(1);
@@ -1013,7 +1013,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
             ->push(['responseCode' => '2007300', 'accessToken' => 'short-token', 'expiresIn' => '6'])
             ->push(['responseCode' => '2007300', 'accessToken' => 'fresh-token', 'expiresIn' => '6']),
         ]);
-        $service = new BankAgiService;
+        $service = app(BankAgiService::class);
         $this->assertSame('short-token', $service->getB2BToken($this->repository)['accessToken']);
         $this->travel(2)->seconds();
         $this->assertSame('fresh-token', $service->getB2BToken($this->repository)['accessToken']);
@@ -1027,7 +1027,7 @@ class BankAgiIntegrationTest extends PaymentTestCase
         $redis = Mockery::mock(RedisServiceInterface::class);
         $redis->shouldReceive('get')->once()->andThrow(new RuntimeException('Redis unavailable'));
         $redis->shouldReceive('set')->once()->andThrow(new RuntimeException('Redis unavailable'));
-        $this->assertSame('bank-token', (new BankAgiService(redisService: $redis))->getB2BToken($this->repository)['accessToken']);
+        $this->assertSame('bank-token', (app(BankAgiService::class, ['redisService' => $redis]))->getB2BToken($this->repository)['accessToken']);
     }
 
     public function test_bank_requests_do_not_follow_redirects(): void

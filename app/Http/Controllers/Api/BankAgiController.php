@@ -16,9 +16,9 @@ class BankAgiController extends Controller
 {
     private BankAgiService $service;
 
-    public function __construct(?BankAgiService $service = null)
+    public function __construct(BankAgiService $service)
     {
-        $this->service = $service ?? new BankAgiService;
+        $this->service = $service;
     }
 
     public function snapAccessTokenB2B(Request $request): JsonResponse
@@ -126,9 +126,9 @@ class BankAgiController extends Controller
                 'service_code' => $serviceCode,
                 'response_code' => $exception->responseCode,
                 'response_message' => $exception->getMessage(),
-            ], '', 'error_' . $action);
+            ], '', 'error_'.$action);
 
-            LogHelper::sendLog('Response ' . $label, $payload, '', 'response_' . $action);
+            LogHelper::sendLog('Response '.$label, $payload, '', 'response_'.$action);
 
             return ResponseHelper::payload($payload, $exception->getCode());
         }
@@ -139,28 +139,28 @@ class BankAgiController extends Controller
             $missing = isset($failed[$field]['Required']) || isset($failed[$field]['RequiredWith']);
 
             $payload = [
-                'responseCode' => '400' . $serviceCode . ($missing ? '02' : '01'),
-                'responseMessage' => ($missing ? 'Invalid Mandatory Field' : 'Invalid Field Format') . ' [' . $field . ']',
+                'responseCode' => '400'.$serviceCode.($missing ? '02' : '01'),
+                'responseMessage' => ($missing ? 'Invalid Mandatory Field' : 'Invalid Field Format').' ['.$field.']',
             ];
 
             LogHelper::sendErrorLog($exception, [
                 'service_code' => $serviceCode,
                 'failed_field' => $field,
                 'errors' => $exception->errors(),
-            ], '', 'error_' . $action);
+            ], '', 'error_'.$action);
 
-            LogHelper::sendLog('Response ' . $label, $payload, '', 'response_' . $action);
+            LogHelper::sendLog('Response '.$label, $payload, '', 'response_'.$action);
 
             return ResponseHelper::payload($payload, 400);
         }
 
         $payload = [
-            'responseCode' => '500' . $serviceCode . '01',
+            'responseCode' => '500'.$serviceCode.'01',
             'responseMessage' => 'Internal Server Error',
         ];
 
-        LogHelper::sendErrorLog($exception, ['service_code' => $serviceCode], '', 'error_' . $action);
-        LogHelper::sendLog('Response ' . $label, $payload, '', 'response_' . $action);
+        LogHelper::sendErrorLog($exception, ['service_code' => $serviceCode], '', 'error_'.$action);
+        LogHelper::sendLog('Response '.$label, $payload, '', 'response_'.$action);
 
         return ResponseHelper::payload($payload, 500);
     }

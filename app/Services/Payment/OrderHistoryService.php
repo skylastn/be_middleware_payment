@@ -12,9 +12,9 @@ class OrderHistoryService
 {
     private OrderHistoryRepository $repository;
 
-    public function __construct(?OrderHistoryRepository $repository = null)
+    public function __construct(OrderHistoryRepository $repository)
     {
-        $this->repository = $repository ?? new OrderHistoryRepository();
+        $this->repository = $repository;
     }
 
     /**

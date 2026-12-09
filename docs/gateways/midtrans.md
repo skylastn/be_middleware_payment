@@ -105,7 +105,7 @@ sequenceDiagram
 ```
 
 ### Signature Verification:
-The middleware validates incoming notifications via the official SDK `Midtrans\Notification`.
+The middleware validates incoming notifications by verifying the `signature_key` (`sha512(order_id + status_code + gross_amount + server_key)`) and re-fetching the authoritative transaction status from the Midtrans Core API (`GET /v2/{order_id}/status`).
 
 ---
 

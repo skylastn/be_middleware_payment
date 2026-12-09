@@ -9,25 +9,35 @@ use Exception;
 class GatewayHistoryService
 {
     private StripeService $stripeService;
+
     private XenditService $xenditService;
+
     private MidtransService $midtransService;
+
     private DuitkuService $duitkuService;
+
     private SPNPayService $spnPayService;
+
     private PaprikaService $paprikaService;
 
-    public function __construct()
-    {
-        $this->stripeService = new StripeService();
-        $this->xenditService = new XenditService();
-        $this->midtransService = new MidtransService();
-        $this->duitkuService = new DuitkuService();
-        $this->spnPayService = new SPNPayService();
-        $this->paprikaService = new PaprikaService();
+    public function __construct(
+        StripeService $stripeService,
+        XenditService $xenditService,
+        MidtransService $midtransService,
+        DuitkuService $duitkuService,
+        SPNPayService $spnPayService,
+        PaprikaService $paprikaService,
+    ) {
+        $this->stripeService = $stripeService;
+        $this->xenditService = $xenditService;
+        $this->midtransService = $midtransService;
+        $this->duitkuService = $duitkuService;
+        $this->spnPayService = $spnPayService;
+        $this->paprikaService = $paprikaService;
     }
 
     /**
-     * @param PaymentRepository $repository
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
     public function fetchHistory(PaymentRepository $repository, array $filters = []): array

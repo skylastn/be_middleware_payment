@@ -7,7 +7,6 @@ use App\Http\Helper\FormatHelper;
 use App\Jobs\SendMerchantCallback;
 use App\Jobs\SendNotificationJob;
 use App\Model\Entity\Order;
-use App\Model\Entity\Project;
 use App\Repository\Payment\OrderRepository;
 use App\Services\System\ProjectService;
 use Exception;
@@ -23,13 +22,13 @@ class OrderService
     private OrderHistoryService $orderHistoryService;
 
     public function __construct(
-        ?ProjectService $projectService = null,
-        ?OrderRepository $orders = null,
-        ?OrderHistoryService $orderHistoryService = null
+        ProjectService $projectService,
+        OrderRepository $orders,
+        OrderHistoryService $orderHistoryService
     ) {
-        $this->projectService = $projectService ?? new ProjectService;
-        $this->orders = $orders ?? new OrderRepository;
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
+        $this->projectService = $projectService;
+        $this->orders = $orders;
+        $this->orderHistoryService = $orderHistoryService;
     }
 
     public function createAndFind(array $data): Order
@@ -37,9 +36,29 @@ class OrderService
         return $this->orders->createAndFind($data);
     }
 
+    public function createOrder(array $data): Order
+    {
+        return $this->orders->createOrder($data);
+    }
+
     public function findOrFailCustom(int|string $id): Order
     {
         return $this->orders->findOrFailCustom($id);
+    }
+
+    public function latestById(string $reference): ?Order
+    {
+        return $this->orders->latestById($reference);
+    }
+
+    public function findByIdForUpdate(string $id): ?Order
+    {
+        return $this->orders->findByIdForUpdate($id);
+    }
+
+    public function findByGatewayBillNumber(string $repositoryId, string $billNumber): ?Order
+    {
+        return $this->orders->findByGatewayBillNumber($repositoryId, $billNumber);
     }
 
     public function findRecentByReference(string $reference, string $fromDate, string $toDate): ?Order

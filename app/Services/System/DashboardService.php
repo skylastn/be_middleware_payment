@@ -10,10 +10,7 @@ use Illuminate\Http\Request;
 
 class DashboardService
 {
-    public function __construct(private ?DashboardRepository $dashboard = null)
-    {
-        $this->dashboard ??= new DashboardRepository();
-    }
+    public function __construct(private DashboardRepository $dashboard) {}
 
     /**
      * @return array<string, mixed>

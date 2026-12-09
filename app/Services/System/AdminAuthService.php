@@ -4,24 +4,25 @@ namespace App\Services\System;
 
 use App\Model\Entity\User;
 use App\Repository\System\UserRepository;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AdminAuthService
 {
     private UserRepository $userRepository;
 
-    public function __construct(?UserRepository $userRepository = null)
+    public function __construct(UserRepository $userRepository)
     {
-        $this->userRepository = $userRepository ?? new UserRepository();
+        $this->userRepository = $userRepository;
     }
 
     /**
      * Authenticate admin credentials and generate Sanctum personal access token.
      *
-     * @param string $email
-     * @param string $password
-     * @return array{user: User, token: string, expires_at: \Carbon\CarbonInterface, ttl_minutes: int}
+     * @return array{user: User, token: string, expires_at: CarbonInterface, ttl_minutes: int}
+     *
      * @throws ValidationException
      */
     public function attemptAdminLogin(string $email, string $password): array
@@ -56,12 +57,13 @@ class AdminAuthService
 
     /**
      * Revoke current access token for authenticated user.
-     *
-     * @param User|null $user
-     * @return void
      */
     public function logout(?User $user): void
     {
-        $user?->currentAccessToken()?->delete();
+        $token = $user?->currentAccessToken();
+
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
+        }
     }
 }

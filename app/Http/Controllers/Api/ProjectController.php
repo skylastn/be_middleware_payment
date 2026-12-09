@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\DB;
 class ProjectController extends Controller
 {
     private ProjectService $projectService;
-    public function __construct()
+
+    public function __construct(ProjectService $projectService)
     {
-        $this->projectService = new ProjectService();
+        $this->projectService = $projectService;
     }
 
     public function index(Request $request): JsonResponse
@@ -30,6 +31,7 @@ class ProjectController extends Controller
             if (stripos($ex->getMessage(), 'unauthorized') !== false) {
                 return ResponseHelper::unauthorizedResponse($ex->getMessage());
             }
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }
@@ -41,12 +43,14 @@ class ProjectController extends Controller
             if (! $project) {
                 return ResponseHelper::failedResponse('Project not found', 'Project not found', 404);
             }
+
             return ResponseHelper::successResponse($project);
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
             if (stripos($ex->getMessage(), 'unauthorized') !== false) {
                 return ResponseHelper::unauthorizedResponse($ex->getMessage());
             }
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }
@@ -56,9 +60,10 @@ class ProjectController extends Controller
         try {
             $insert = $this->projectService->createWithLog($request);
 
-            return ResponseHelper::successResponse($insert, "Success Create Project");
+            return ResponseHelper::successResponse($insert, 'Success Create Project');
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }
@@ -70,10 +75,12 @@ class ProjectController extends Controller
             DB::beginTransaction();
             $project = $this->projectService->update($request, $id);
             DB::commit();
+
             return ResponseHelper::successResponse($project);
         } catch (Exception $ex) {
             DB::rollback();
             LogHelper::sendErrorLog($ex);
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }
@@ -84,10 +91,12 @@ class ProjectController extends Controller
             DB::beginTransaction();
             $project = $this->projectService->delete($id);
             DB::commit();
+
             return ResponseHelper::successResponse($project);
         } catch (Exception $ex) {
             DB::rollback();
             LogHelper::sendErrorLog($ex);
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }

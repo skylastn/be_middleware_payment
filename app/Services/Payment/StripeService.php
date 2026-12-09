@@ -6,37 +6,42 @@ use App\Enums\DirectFlow;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentModeType;
 use App\Enums\SurchargeMode;
+use App\Exceptions\StripeApiException;
 use App\Http\Helper\FormatHelper;
 use App\Http\Helper\LogHelper;
 use App\Http\Helper\OrderIdGenerator;
+use App\Http\Helper\StripeSignatureHelper;
 use App\Jobs\SendMerchantCallback;
 use App\Jobs\SendNotificationJob;
 use App\Model\Entity\Order;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
+use App\Repository\Payment\StripeRepository;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Stripe\Checkout\Session as StripeCheckoutSession;
-use Stripe\Exception\ApiErrorException;
-use Stripe\Exception\CardException;
-use Stripe\Exception\SignatureVerificationException;
-use Stripe\PaymentIntent;
-use Stripe\PaymentMethod;
-use Stripe\Stripe;
-use Stripe\Token;
-use Stripe\Webhook;
 
 class StripeService
 {
     private PaymentRepositoryService $paymentRepositoryService;
+
     private OrderHistoryService $orderHistoryService;
 
-    public function __construct()
-    {
-        $this->paymentRepositoryService = new PaymentRepositoryService;
-        $this->orderHistoryService = new OrderHistoryService;
+    private StripeRepository $stripeRepository;
+
+    private OrderService $orderService;
+
+    public function __construct(
+        PaymentRepositoryService $paymentRepositoryService,
+        OrderHistoryService $orderHistoryService,
+        StripeRepository $stripeRepository,
+        OrderService $orderService,
+    ) {
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->orderHistoryService = $orderHistoryService;
+        $this->stripeRepository = $stripeRepository;
+        $this->orderService = $orderService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -61,8 +66,6 @@ class StripeService
             throw new Exception('Stripe Secret Key Not Configured');
         }
 
-        Stripe::setApiKey($secretKey);
-
         $publishableKey = $paymentRepo->getValue()['stripe_publishablekey'] ?? null;
 
         $merchantOrderId = OrderIdGenerator::generate();
@@ -72,12 +75,12 @@ class StripeService
         $productName = $request->productDetails ?? 'Payment';
 
         $req['id'] = $merchantOrderId;
-        $req['reference'] = $project->type . '-' . $request->merchantOrderId;
+        $req['reference'] = $project->type.'-'.$request->merchantOrderId;
         $req['type'] = $project->type;
         $req['mode'] = $mode->value;
         $req['payment_method'] = $request->input('paymentMethod') ?? $request->input('payment_method') ?? '';
         $req['amount'] = $rawAmount;
-        $customerName = trim(($request->firstName ?? '') . ' ' . ($request->lastName ?? ''));
+        $customerName = trim(($request->firstName ?? '').' '.($request->lastName ?? ''));
         $req['name'] = $customerName ?: ($request->customerVaName ?? $request->name ?? null);
         $req['status'] = OrderStatus::PENDING->value;
         $req['return_url'] = $request->input('returnUrl') ?: $request->input('return_url') ?: $project->callback;
@@ -86,7 +89,7 @@ class StripeService
         $surcharge = $this->resolveSurcharge($request, $paymentRepo, $rawAmount, $currency);
 
         $isDirect = $this->isDirectCardFlow($request);
-        $cardProvidedAtCreate = $isDirect && ($this->hasRawCardData($request) || str_starts_with((string)($request->input('payment_method') ?? ''), 'pm_'));
+        $cardProvidedAtCreate = $isDirect && ($this->hasRawCardData($request) || str_starts_with((string) ($request->input('payment_method') ?? ''), 'pm_'));
 
         if ($isDirect) {
             // Direct PaymentIntent / credit card flow.
@@ -118,8 +121,7 @@ class StripeService
 
             // For request logging, never include raw card details
             $req['request'] = json_encode($params);
-            $order = Order::create($req);
-            $order = Order::findOrFailCustom($order->id);
+            $order = $this->orderService->createAndFind($req);
             LogHelper::sendLog(
                 'Request Order Stripe',
                 json_encode($order),
@@ -130,7 +132,7 @@ class StripeService
             $createParams = $params;
             if ($cardProvidedAtCreate) {
                 $createParams['confirm'] = true;
-                $pmSpec = $this->getPaymentMethodSpec($request);
+                $pmSpec = $this->getPaymentMethodSpec($request, $secretKey);
                 if (is_string($pmSpec)) {
                     $createParams['payment_method'] = $pmSpec;
                 } else {
@@ -139,27 +141,26 @@ class StripeService
             }
 
             try {
-                $paymentIntent = PaymentIntent::create($createParams);
-            } catch (CardException $e) {
-                // Payment failed case (CardException): update status to FAILED (as per rule: only for payment failed/error/expired),
-                // log the error, commit so FAILED is persisted, then re-throw ("throw again the log").
-                LogHelper::sendErrorLog($e);
-                $order->setStatus(OrderStatus::FAILED);
-                $order->setPaymentMethod('card');
-                $order->setNotes('Card error: ' . $e->getMessage());
-                $order->save();
-                DB::commit();
+                $paymentIntent = $this->stripeRepository->createPaymentIntent($secretKey, $createParams);
+            } catch (StripeApiException $e) {
+                if ($e->isCardError()) {
+                    LogHelper::sendErrorLog($e);
+                    $order->setStatus(OrderStatus::FAILED);
+                    $order->setPaymentMethod('card');
+                    $order->setNotes('Card error: '.$e->getMessage());
+                    $order->save();
+                    DB::commit();
 
-                throw $e;
-            } catch (ApiErrorException $e) {
+                    throw $e;
+                }
+
                 LogHelper::sendErrorLog($e);
 
-                $msg = $e->getMessage();
-                if (stripos($msg, 'raw card') !== false || stripos($msg, 'unsafe') !== false || stripos($msg, 'Sending credit card numbers') !== false) {
+                if ($e->isRawCardError()) {
                     throw new Exception(
-                        'Stripe rejected raw card data: ' . $msg . ' ' .
-                        'Solution: send a test token instead (e.g. include "token": "tok_visa" in your request). ' .
-                        'See https://stripe.com/docs/testing for test tokens. ' .
+                        'Stripe rejected raw card data: '.$e->getMessage().' '.
+                        'Solution: send a test token instead (e.g. include "token": "tok_visa" in your request). '.
+                        'See https://stripe.com/docs/testing for test tokens. '.
                         'To enable raw card testing: https://support.stripe.com/questions/enabling-access-to-raw-card-data-apis .'
                     );
                 }
@@ -167,7 +168,7 @@ class StripeService
                 throw $e;
             }
 
-            $result = json_encode($paymentIntent->toArray());
+            $result = json_encode($paymentIntent);
             LogHelper::sendLog(
                 'Response Order Stripe',
                 $result,
@@ -175,7 +176,7 @@ class StripeService
                 'response_order_stripe'
             );
             $order->setResponse($result);
-            $order->setUrl($paymentIntent->client_secret ?? null);
+            $order->setUrl($paymentIntent['client_secret'] ?? null);
             $order->setValue(null);
             $order->setPaymentRepositoryId($paymentRepo->id);
             $order->save();
@@ -189,7 +190,7 @@ class StripeService
                 null
             );
 
-            if ($cardProvidedAtCreate && $paymentIntent->status === 'succeeded') {
+            if ($cardProvidedAtCreate && ($paymentIntent['status'] ?? null) === 'succeeded') {
                 $order->setStatus(OrderStatus::SUCCESS);
                 $order->setPaymentMethod('card');
                 $order->save();
@@ -200,7 +201,7 @@ class StripeService
             $response['message'] = 'Success Create Order';
             $response['reference'] = $req['reference'];
             $response['merchantOrderId'] = $request->input('merchantOrderId');
-            $response['status'] = $paymentIntent->status;
+            $response['status'] = $paymentIntent['status'] ?? null;
             if ($publishableKey) {
                 $response['publishable_key'] = $publishableKey;
             }
@@ -217,9 +218,9 @@ class StripeService
                     'mode' => 'stripe_automatic',
                 ];
             }
-            $response['data'] = $paymentIntent->toArray();
-            if (! empty($paymentIntent->client_secret)) {
-                $response['client_secret'] = $paymentIntent->client_secret;
+            $response['data'] = $paymentIntent;
+            if (! empty($paymentIntent['client_secret'])) {
+                $response['client_secret'] = $paymentIntent['client_secret'];
             }
 
             return $response;
@@ -236,9 +237,9 @@ class StripeService
         }
 
         // Best practice for Stripe hosted checkout: include the placeholder so you can verify the session on return
-        if (!empty($successUrl) && strpos($successUrl, '{CHECKOUT_SESSION_ID}') === false) {
+        if (! empty($successUrl) && strpos($successUrl, '{CHECKOUT_SESSION_ID}') === false) {
             $glue = strpos($successUrl, '?') !== false ? '&' : '?';
-            $successUrl .= $glue . 'session_id={CHECKOUT_SESSION_ID}';
+            $successUrl .= $glue.'session_id={CHECKOUT_SESSION_ID}';
         }
 
         // paymentMethod determines which Stripe methods to show on the hosted page.
@@ -329,11 +330,19 @@ class StripeService
 
         // Enrich metadata with customer info for your backend records
         $custMeta = [];
-        if ($fn = $request->input('firstName')) $custMeta['first_name'] = $fn;
-        if ($ln = $request->input('lastName')) $custMeta['last_name'] = $ln;
-        if ($ph = $request->input('phone')) $custMeta['phone'] = $ph;
-        if ($ad = $request->input('address')) $custMeta['address'] = $ad;
-        if (!empty($custMeta)) {
+        if ($fn = $request->input('firstName')) {
+            $custMeta['first_name'] = $fn;
+        }
+        if ($ln = $request->input('lastName')) {
+            $custMeta['last_name'] = $ln;
+        }
+        if ($ph = $request->input('phone')) {
+            $custMeta['phone'] = $ph;
+        }
+        if ($ad = $request->input('address')) {
+            $custMeta['address'] = $ad;
+        }
+        if (! empty($custMeta)) {
             $params['metadata']['customer'] = json_encode($custMeta);
         }
 
@@ -344,8 +353,7 @@ class StripeService
         ];
 
         $req['request'] = json_encode($params);
-        $order = Order::create($req);
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->createAndFind($req);
         LogHelper::sendLog(
             'Request Order Stripe',
             json_encode($order),
@@ -353,8 +361,8 @@ class StripeService
             'request_order_stripe'
         );
 
-        $checkoutSession = StripeCheckoutSession::create($params);
-        $result = json_encode($checkoutSession->toArray());
+        $checkoutSession = $this->stripeRepository->createCheckoutSession($secretKey, $params);
+        $result = json_encode($checkoutSession);
         LogHelper::sendLog(
             'Response Order Stripe',
             $result,
@@ -362,7 +370,7 @@ class StripeService
             'response_order_stripe'
         );
         $order->setResponse($result);
-        $order->setUrl($checkoutSession->url ?? null);
+        $order->setUrl($checkoutSession['url'] ?? null);
         $order->setValue(null);
         $order->setPaymentRepositoryId($paymentRepo->id);
         $order->save();
@@ -379,7 +387,7 @@ class StripeService
         $response['message'] = 'Success Create Order';
         $response['reference'] = $req['reference'];
         $response['merchantOrderId'] = $request->input('merchantOrderId');
-        $response['status'] = $checkoutSession->status;
+        $response['status'] = $checkoutSession['status'] ?? null;
         if ($publishableKey) {
             $response['publishable_key'] = $publishableKey;
         }
@@ -396,8 +404,8 @@ class StripeService
                 'mode' => 'stripe_automatic',
             ];
         }
-        $response['link'] = $checkoutSession->url;
-        $response['data'] = $checkoutSession->toArray();
+        $response['link'] = $checkoutSession['url'] ?? null;
+        $response['data'] = $checkoutSession;
 
         return $response;
     }
@@ -421,11 +429,10 @@ class StripeService
             if (empty($webhookSecret)) {
                 continue;
             }
-            try {
-                $event = Webhook::constructEvent($payload, $sigHeader, $webhookSecret);
+
+            $event = StripeSignatureHelper::constructEvent($payload, $sigHeader, $webhookSecret);
+            if ($event !== null) {
                 break;
-            } catch (SignatureVerificationException $e) {
-                continue;
             }
         }
 
@@ -433,36 +440,39 @@ class StripeService
             throw new Exception('Invalid Stripe webhook signature');
         }
 
+        $eventType = (string) ($event['type'] ?? '');
+        $eventObject = (array) ($event['data']['object'] ?? []);
+
         $order = null;
 
-        if ($event->type === 'checkout.session.completed') {
-            $session = $event->data->object;
-            $reference = $session->metadata->reference ?? '';
+        if ($eventType === 'checkout.session.completed') {
+            $session = $eventObject;
+            $reference = $session['metadata']['reference'] ?? '';
             if (empty($reference)) {
                 throw new Exception('Missing reference in session metadata');
             }
 
-            $order = Order::where('reference', $reference)->orderBy('id', 'DESC')->first();
+            $order = $this->orderService->latestById($reference);
             if (! $order) {
                 throw new Exception('Order not found');
             }
-            $order = Order::findOrFailCustom($order->id);
+            $order = $this->orderService->findOrFailCustom($order->id);
 
             $split = explode('-', $reference);
             $project = Project::where('type', $split[0])->first();
 
             LogHelper::sendLog(
                 'Callback Stripe',
-                json_encode($event->toArray()),
+                json_encode($event),
                 $project->id,
                 'callback_order_stripe'
             );
 
-            $order->setCallback(json_encode($event->toArray()));
+            $order->setCallback(json_encode($event));
             $alreadySucceeded = $order->getStatus()?->isSuccess();
             if (! $alreadySucceeded) {
                 $order->setStatus(OrderStatus::SUCCESS);
-                $order->setPaymentMethod($session->payment_method_types[0] ?? 'card');
+                $order->setPaymentMethod($session['payment_method_types'][0] ?? 'card');
                 $order->save();
 
                 $params = [
@@ -480,27 +490,27 @@ class StripeService
             }
 
             $order->refresh();
-        } elseif ($event->type === 'checkout.session.expired') {
-            $session = $event->data->object;
-            $reference = $session->metadata->reference ?? '';
+        } elseif ($eventType === 'checkout.session.expired') {
+            $session = $eventObject;
+            $reference = $session['metadata']['reference'] ?? '';
             if (! empty($reference)) {
-                $order = Order::where('reference', $reference)->orderBy('id', 'DESC')->first();
+                $order = $this->orderService->latestById($reference);
                 if ($order) {
-                    $order = Order::findOrFailCustom($order->id);
-                    $order->setCallback(json_encode($event->toArray()));
+                    $order = $this->orderService->findOrFailCustom($order->id);
+                    $order->setCallback(json_encode($event));
                     $order->setStatus(OrderStatus::EXPIRED);
                     $order->save();
                 }
             }
-        } elseif (str_starts_with($event->type, 'payment_intent.')) {
-            $pi = $event->data->object;
-            $reference = $pi->metadata->reference ?? '';
+        } elseif (str_starts_with($eventType, 'payment_intent.')) {
+            $pi = $eventObject;
+            $reference = $pi['metadata']['reference'] ?? '';
             if (! empty($reference)) {
-                $matchedOrder = Order::where('reference', $reference)->orderBy('id', 'DESC')->first();
+                $matchedOrder = $this->orderService->latestById($reference);
                 if ($matchedOrder) {
-                    $matchedOrder = Order::findOrFailCustom($matchedOrder->id);
-                    $matchedOrder->setCallback(json_encode($event->toArray()));
-                    $isSuccessEvent = $event->type === 'payment_intent.succeeded';
+                    $matchedOrder = $this->orderService->findOrFailCustom($matchedOrder->id);
+                    $matchedOrder->setCallback(json_encode($event));
+                    $isSuccessEvent = $eventType === 'payment_intent.succeeded';
                     $alreadySucceeded = $matchedOrder->getStatus()?->isSuccess();
 
                     $previousStatus = $matchedOrder->status;
@@ -509,7 +519,7 @@ class StripeService
                             $matchedOrder->setStatus(OrderStatus::SUCCESS);
                             $matchedOrder->setPaymentMethod('card');
                         }
-                    } elseif (in_array($event->type, ['payment_intent.payment_failed', 'payment_intent.canceled'], true)) {
+                    } elseif (in_array($eventType, ['payment_intent.payment_failed', 'payment_intent.canceled'], true)) {
                         $matchedOrder->setStatus(OrderStatus::FAILED);
                     }
                     $matchedOrder->save();
@@ -518,8 +528,8 @@ class StripeService
                         $matchedOrder,
                         $matchedOrder->status ?? OrderStatus::SUCCESS,
                         'WEBHOOK_STRIPE',
-                        "Stripe webhook event processed: {$event->type}",
-                        $event->toArray(),
+                        "Stripe webhook event processed: {$eventType}",
+                        $event,
                         $previousStatus
                     );
 
@@ -561,26 +571,24 @@ class StripeService
             throw new Exception('Stripe Secret Key Not Configured');
         }
 
-        Stripe::setApiKey($secretKey);
-
         $responseData = json_decode($order->getResponse() ?? '{}', true) ?: [];
         $objectType = $responseData['object'] ?? null;
 
         if ($objectType === 'checkout.session') {
             $sessionId = $responseData['id'] ?? null;
             if ($sessionId) {
-                $session = StripeCheckoutSession::retrieve($sessionId, ['expand' => ['payment_intent']]);
-                $data = $session->toArray();
-                return json_decode(json_encode($data));
+                $session = $this->stripeRepository->retrieveCheckoutSession($secretKey, $sessionId, ['expand' => ['payment_intent']]);
+
+                return json_decode(json_encode($session));
             }
         }
 
         if ($objectType === 'payment_intent') {
             $piId = $responseData['id'] ?? null;
             if ($piId) {
-                $pi = PaymentIntent::retrieve($piId);
-                $data = $pi->toArray();
-                return json_decode(json_encode($data));
+                $pi = $this->stripeRepository->retrievePaymentIntent($secretKey, $piId);
+
+                return json_decode(json_encode($pi));
             }
         }
 
@@ -613,21 +621,19 @@ class StripeService
             throw new Exception('Stripe Secret Key Not Configured');
         }
 
-        Stripe::setApiKey($secretKey);
-
         $reference = $request->reference;
         if (empty($reference) && $request->merchantOrderId) {
-            $reference = $project->type . '-' . $request->merchantOrderId;
+            $reference = $project->type.'-'.$request->merchantOrderId;
         }
         if (empty($reference)) {
             throw new Exception('reference or merchantOrderId is required');
         }
 
-        $order = Order::where('reference', $reference)->orderBy('id', 'DESC')->first();
+        $order = $this->orderService->latestById($reference);
         if (! $order) {
             throw new Exception('Order not found');
         }
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->findOrFailCustom($order->id);
 
         $split = explode('-', $reference);
         if (($split[0] ?? '') !== $project->type) {
@@ -656,13 +662,12 @@ class StripeService
         );
 
         try {
-            $paymentIntent = PaymentIntent::retrieve($piId);
-            $pmSpec = $this->getPaymentMethodSpec($request);
+            $pmSpec = $this->getPaymentMethodSpec($request, $secretKey);
             $confirmPayload = is_string($pmSpec) ? ['payment_method' => $pmSpec] : $pmSpec;
 
-            $confirmedIntent = $paymentIntent->confirm($confirmPayload);
+            $confirmedIntent = $this->stripeRepository->confirmPaymentIntent($secretKey, $piId, $confirmPayload);
 
-            $resultJson = json_encode($confirmedIntent->toArray());
+            $resultJson = json_encode($confirmedIntent);
             LogHelper::sendLog(
                 'Response Confirm Stripe Card',
                 $resultJson,
@@ -673,7 +678,8 @@ class StripeService
             $order->setResponse($resultJson);
             $order->setPaymentMethod('card');
             $previousStatus = $order->status;
-            $newStatus = $this->mapStripePiStatusToOrder($confirmedIntent->status);
+            $confirmedStatus = (string) ($confirmedIntent['status'] ?? '');
+            $newStatus = $this->mapStripePiStatusToOrder($confirmedStatus);
             if ($newStatus) {
                 $order->setStatus($newStatus);
             }
@@ -684,13 +690,13 @@ class StripeService
                     $order,
                     $newStatus,
                     'DIRECT_CARD_CONFIRM',
-                    "Stripe PaymentIntent confirmed: {$confirmedIntent->status}",
-                    $confirmedIntent->toArray(),
+                    "Stripe PaymentIntent confirmed: {$confirmedStatus}",
+                    $confirmedIntent,
                     $previousStatus
                 );
             }
 
-            if ($confirmedIntent->status === 'succeeded') {
+            if ($confirmedStatus === 'succeeded') {
                 // Merchant callback (project's webhook) is sent here, right after save but before the controller's DB::commit().
                 // The HTTP send to merchant happens while the tx is still open. In practice this is fine (very short window),
                 // but if the merchant immediately queries back the order status, they might see pre-commit state depending on DB.
@@ -700,38 +706,38 @@ class StripeService
             return [
                 'message' => 'Stripe card confirmation processed',
                 'reference' => $reference,
-                'status' => $confirmedIntent->status,
-                'data' => $confirmedIntent->toArray(),
+                'status' => $confirmedStatus,
+                'data' => $confirmedIntent,
             ];
-        } catch (CardException $e) {
-            // Payment failed (card declined etc). Update status to FAILED (as per "update status only for payment failed/error/expired"),
-            // log, commit the change so it persists, then re-throw ("throw again the log") so controller's catch handles
-            // the error response (and would rollback but since we committed the failure record, it's ok).
-            LogHelper::sendErrorLog($e);
-            $latest = null;
-            try {
-                $latest = PaymentIntent::retrieve($piId);
-                $order->setResponse(json_encode($latest->toArray()));
-            } catch (\Exception $ignore) {
-            }
-            $order->setStatus(OrderStatus::FAILED);
-            $order->setPaymentMethod('card');
-            $order->setNotes('Card error: ' . $e->getMessage());
-            $order->save();
-            DB::commit();
+        } catch (StripeApiException $e) {
+            if ($e->isCardError()) {
+                // Payment failed (card declined etc). Update status to FAILED (as per "update status only for payment failed/error/expired"),
+                // log, commit the change so it persists, then re-throw ("throw again the log") so controller's catch handles
+                // the error response (and would rollback but since we committed the failure record, it's ok).
+                LogHelper::sendErrorLog($e);
+                try {
+                    $latest = $this->stripeRepository->retrievePaymentIntent($secretKey, $piId);
+                    $order->setResponse(json_encode($latest));
+                } catch (Exception $ignore) {
+                }
+                $order->setStatus(OrderStatus::FAILED);
+                $order->setPaymentMethod('card');
+                $order->setNotes('Card error: '.$e->getMessage());
+                $order->save();
+                DB::commit();
 
-            throw $e;
-        } catch (ApiErrorException $e) {
+                throw $e;
+            }
+
             // Non-payment-failure Stripe errors: just log and re-throw. Do not update order status.
             LogHelper::sendErrorLog($e);
 
-            $msg = $e->getMessage();
-            if (stripos($msg, 'raw card') !== false || stripos($msg, 'unsafe') !== false || stripos($msg, 'Sending credit card numbers') !== false) {
+            if ($e->isRawCardError()) {
                 // Special case for Stripe's raw card restriction (common when testing with direct card_number instead of tokens)
                 throw new Exception(
-                    'Stripe rejected raw card data: ' . $msg . ' ' .
-                    'Solution: send a test token instead, e.g. {"token": "tok_visa"} (or real tok_ created via Stripe.js on client). ' .
-                    'For raw cards in testing, request access at https://support.stripe.com/questions/enabling-access-to-raw-card-data-apis . ' .
+                    'Stripe rejected raw card data: '.$e->getMessage().' '.
+                    'Solution: send a test token instead, e.g. {"token": "tok_visa"} (or real tok_ created via Stripe.js on client). '.
+                    'For raw cards in testing, request access at https://support.stripe.com/questions/enabling-access-to-raw-card-data-apis . '.
                     'Never send raw PANs in production.'
                 );
             }
@@ -773,6 +779,7 @@ class StripeService
         if (is_array($card) && ! empty($card['number'] ?? $card['card_number'] ?? null)) {
             return true;
         }
+
         return false;
     }
 
@@ -810,10 +817,11 @@ class StripeService
         if (str_starts_with(trim($pmField), 'pm_') || str_starts_with(trim($pmField), 'tok_')) {
             return true;
         }
+
         return $this->hasRawCardData($request) || $this->hasCardToken($request);
     }
 
-    private function getPaymentMethodSpec(Request $request): array|string
+    private function getPaymentMethodSpec(Request $request, string $secretKey): array|string
     {
         $pm = $request->input('payment_method') ?? $request->input('paymentMethod') ?? $request->input('payment_method_id') ?? $request->input('pm_id');
         if (is_string($pm)) {
@@ -824,7 +832,7 @@ class StripeService
             if (str_starts_with($pm, 'tok_')) {
                 // Client provided a token (from Stripe.js or test token).
                 // We normalize it to a PaymentMethod server-side so we can attach billing_details.
-                return $this->createPaymentMethodFromToken($pm, $request);
+                return $this->createPaymentMethodFromToken($secretKey, $pm, $request);
             }
         }
 
@@ -837,14 +845,16 @@ class StripeService
             // unless your Stripe account has raw card data APIs explicitly enabled.
             // Strongly prefer sending "token": "tok_xxx" instead.
             // Raw card data touches this server -> PCI implications for the operator.
-            $tokenId = $this->createTokenFromRawCard($request);
-            return $this->createPaymentMethodFromToken($tokenId, $request);
+            $tokenId = $this->createTokenFromRawCard($secretKey, $request);
+
+            return $this->createPaymentMethodFromToken($secretKey, $tokenId, $request);
         }
 
         if ($this->hasCardToken($request)) {
             // token provided via dedicated fields
             $tokenId = $this->extractTokenFromRequest($request);
-            return $this->createPaymentMethodFromToken($tokenId, $request);
+
+            return $this->createPaymentMethodFromToken($secretKey, $tokenId, $request);
         }
 
         throw new Exception('payment_method (pm_xxx or tok_xxx), or card details required');
@@ -854,7 +864,7 @@ class StripeService
      * Create a Stripe Token from raw card details sent to this endpoint.
      * This is "token created via endpoint" when the caller only wants to send raw card data.
      */
-    private function createTokenFromRawCard(Request $request): string
+    private function createTokenFromRawCard(string $secretKey, Request $request): string
     {
         $card = $request->input('card', []);
 
@@ -898,46 +908,53 @@ class StripeService
             $tokenCard['name'] = $name;
         }
 
-        $token = Token::create([
-            'card' => $tokenCard,
-        ]);
+        $token = $this->stripeRepository->createToken($secretKey, $tokenCard);
 
-        return $token->id;
+        return $token['id'];
     }
 
     /**
      * Create a PaymentMethod from a token (either provided by client or created from raw).
      * This allows attaching billing_details even when starting from a token.
      */
-    private function createPaymentMethodFromToken(string $tokenId, Request $request): string
+    private function createPaymentMethodFromToken(string $secretKey, string $tokenId, Request $request): string
     {
         $name = $request->input('card_holder_name') ?? $request->input('name') ?? $request->input('firstName') ?? null;
         $email = $request->input('email');
         $phone = $request->input('phone');
 
         $billing = [];
-        if ($name) $billing['name'] = $name;
-        if ($email) $billing['email'] = $email;
-        if ($phone) $billing['phone'] = $phone;
+        if ($name) {
+            $billing['name'] = $name;
+        }
+        if ($email) {
+            $billing['email'] = $email;
+        }
+        if ($phone) {
+            $billing['phone'] = $phone;
+        }
 
         // Optional: support more address fields if sent as address_line1 etc.
         $address = [];
         foreach (['line1', 'line2', 'city', 'state', 'postal_code', 'country'] as $f) {
-            $val = $request->input('address_' . $f) ?? $request->input('address.' . $f);
-            if ($val) $address[$f] = (string)$val;
+            $val = $request->input('address_'.$f) ?? $request->input('address.'.$f);
+            if ($val) {
+                $address[$f] = (string) $val;
+            }
         }
-        if (!empty($address)) {
+        if (! empty($address)) {
             $billing['address'] = $address;
         }
 
-        $pm = PaymentMethod::create([
+        $pm = $this->stripeRepository->createPaymentMethod($secretKey, [
             'type' => 'card',
             'card' => ['token' => $tokenId],
             'billing_details' => $billing ?: null,
         ]);
 
-        return $pm->id;
+        return $pm['id'];
     }
+
     /**
      * Queue the merchant callback notification.
      * Uses afterCommit() so the job is only dispatched after the surrounding DB transaction succeeds.
@@ -1108,8 +1125,7 @@ class StripeService
     }
 
     /**
-     * @param PaymentRepository $repository
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
     public function fetchHistory(PaymentRepository $repository, array $filters = []): array
@@ -1119,8 +1135,6 @@ class StripeService
         if (! $secretKey) {
             throw new Exception('Missing stripe_secretkey in repository configuration');
         }
-
-        Stripe::setApiKey($secretKey);
 
         $limit = (int) ($filters['limit'] ?? $filters['per_page'] ?? 10);
         $params = ['limit' => min($limit, 100)];
@@ -1137,26 +1151,27 @@ class StripeService
             $params['created']['lte'] = Carbon::parse($filters['end_date'])->endOfDay()->timestamp;
         }
 
-        $paymentIntents = PaymentIntent::all($params);
+        $paymentIntents = $this->stripeRepository->listPaymentIntents($secretKey, $params);
 
         $items = [];
-        foreach ($paymentIntents->data as $pi) {
+        foreach (($paymentIntents['data'] ?? []) as $pi) {
+            $currency = strtolower((string) ($pi['currency'] ?? 'usd'));
             $items[] = [
-                'id' => $pi->id,
-                'reference' => $pi->metadata->reference ?? $pi->id,
-                'amount' => $pi->amount / (in_array(strtolower($pi->currency), ['idr', 'jpy', 'krw', 'vnd']) ? 1 : 100),
-                'currency' => strtoupper($pi->currency),
-                'status' => strtoupper($pi->status),
-                'payment_method' => implode(', ', $pi->payment_method_types ?? ['card']),
-                'customer' => $pi->receipt_email ?? $pi->customer ?? '-',
-                'created_at' => Carbon::createFromTimestamp($pi->created)->toDateTimeString(),
-                'raw' => $pi->toArray(),
+                'id' => $pi['id'] ?? '-',
+                'reference' => $pi['metadata']['reference'] ?? ($pi['id'] ?? '-'),
+                'amount' => ((float) ($pi['amount'] ?? 0)) / (in_array($currency, ['idr', 'jpy', 'krw', 'vnd']) ? 1 : 100),
+                'currency' => strtoupper($currency),
+                'status' => strtoupper((string) ($pi['status'] ?? '')),
+                'payment_method' => implode(', ', $pi['payment_method_types'] ?? ['card']),
+                'customer' => $pi['receipt_email'] ?? $pi['customer'] ?? '-',
+                'created_at' => isset($pi['created']) ? Carbon::createFromTimestamp($pi['created'])->toDateTimeString() : null,
+                'raw' => $pi,
             ];
         }
 
         return [
             'gateway' => 'Stripe',
-            'has_more' => $paymentIntents->has_more,
+            'has_more' => (bool) ($paymentIntents['has_more'] ?? false),
             'total' => count($items),
             'items' => $items,
         ];

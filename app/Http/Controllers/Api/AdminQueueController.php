@@ -14,9 +14,9 @@ class AdminQueueController extends Controller
 {
     private QueueMonitorService $queueService;
 
-    public function __construct(?QueueMonitorService $queueService = null)
+    public function __construct(QueueMonitorService $queueService)
     {
-        $this->queueService = $queueService ?? new QueueMonitorService;
+        $this->queueService = $queueService;
     }
 
     public function overview(): JsonResponse

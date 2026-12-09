@@ -15,12 +15,7 @@ use Illuminate\Http\Request;
 
 class PayoutService
 {
-    private PaymentRepositoryService $paymentRepositoryService;
-
-    public function __construct()
-    {
-        $this->paymentRepositoryService = new PaymentRepositoryService;
-    }
+    public function __construct(private StripePayoutService $stripePayoutService) {}
 
     public function create(
         Project $project,
@@ -148,7 +143,7 @@ class PayoutService
     private function resolveGateway(PayoutGateway $gateway): PayoutGatewayInterface
     {
         return match ($gateway) {
-            PayoutGateway::Stripe => new StripePayoutService($this->paymentRepositoryService),
+            PayoutGateway::Stripe => $this->stripePayoutService,
             PayoutGateway::Duitku,
             PayoutGateway::Xendit,
             PayoutGateway::Midtrans => throw new Exception('Payout gateway not implemented yet: '.$gateway->value, 501),

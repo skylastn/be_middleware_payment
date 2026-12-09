@@ -15,12 +15,9 @@ use Illuminate\Support\Str;
 class QueueMonitorService
 {
     public function __construct(
-        private ?RedisServiceInterface $redisService = null,
-        private ?RabbitMQServiceInterface $rabbitMQService = null
-    ) {
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
-        $this->rabbitMQService = $rabbitMQService ?? app(RabbitMQServiceInterface::class);
-    }
+        private RedisServiceInterface $redisService,
+        private RabbitMQServiceInterface $rabbitMQService
+    ) {}
 
     public function getOverview(): array
     {

@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 
 class AdminGatewayHistoryController extends Controller
 {
-    public function __construct(private GatewayHistoryService $historyService = new GatewayHistoryService()) {}
+    public function __construct(private GatewayHistoryService $historyService) {}
 
     public function __invoke(Request $request): JsonResponse
     {

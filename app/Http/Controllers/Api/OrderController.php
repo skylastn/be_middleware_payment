@@ -48,27 +48,27 @@ class OrderController extends Controller
     private RedisServiceInterface $redisService;
 
     public function __construct(
-        ?OrderService $service = null,
-        ?ProjectService $projectService = null,
-        ?DuitkuService $duitkuService = null,
-        ?MidtransService $midtransService = null,
-        ?XenditService $xenditService = null,
-        ?SPNPayService $spnPayService = null,
-        ?StripeService $stripeService = null,
-        ?PaprikaService $paprikaService = null,
-        ?RedisServiceInterface $redisService = null,
-        ?BankAgiService $bankAgiService = null,
+        OrderService $service,
+        ProjectService $projectService,
+        DuitkuService $duitkuService,
+        MidtransService $midtransService,
+        XenditService $xenditService,
+        SPNPayService $spnPayService,
+        StripeService $stripeService,
+        PaprikaService $paprikaService,
+        RedisServiceInterface $redisService,
+        BankAgiService $bankAgiService,
     ) {
-        $this->service = $service ?? new OrderService;
-        $this->projectService = $projectService ?? new ProjectService;
-        $this->duitkuService = $duitkuService ?? new DuitkuService;
-        $this->midtransService = $midtransService ?? new MidtransService;
-        $this->xenditService = $xenditService ?? new XenditService;
-        $this->spnPayService = $spnPayService ?? new SPNPayService;
-        $this->stripeService = $stripeService ?? new StripeService;
-        $this->paprikaService = $paprikaService ?? new PaprikaService;
-        $this->bankAgiService = $bankAgiService ?? new BankAgiService;
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
+        $this->service = $service;
+        $this->projectService = $projectService;
+        $this->duitkuService = $duitkuService;
+        $this->midtransService = $midtransService;
+        $this->xenditService = $xenditService;
+        $this->spnPayService = $spnPayService;
+        $this->stripeService = $stripeService;
+        $this->paprikaService = $paprikaService;
+        $this->redisService = $redisService;
+        $this->bankAgiService = $bankAgiService;
     }
 
     public function index(Request $request): JsonResponse

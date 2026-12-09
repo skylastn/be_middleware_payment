@@ -17,8 +17,6 @@ use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
 use App\Repository\Payment\DuitkuRepository;
 use Carbon\Carbon;
-use Duitku\Config;
-use Duitku\Pop;
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -34,16 +32,20 @@ class DuitkuService
 
     private DuitkuRepository $duitkuRepository;
 
+    private OrderService $orderService;
+
     public function __construct(
-        ?PaymentRepositoryService $paymentRepositoryService = null,
-        ?RedisServiceInterface $redisService = null,
-        ?OrderHistoryService $orderHistoryService = null,
-        ?DuitkuRepository $duitkuRepository = null
+        PaymentRepositoryService $paymentRepositoryService,
+        RedisServiceInterface $redisService,
+        OrderHistoryService $orderHistoryService,
+        DuitkuRepository $duitkuRepository,
+        OrderService $orderService
     ) {
-        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
-        $this->duitkuRepository = $duitkuRepository ?? new DuitkuRepository;
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->redisService = $redisService;
+        $this->orderHistoryService = $orderHistoryService;
+        $this->duitkuRepository = $duitkuRepository;
+        $this->orderService = $orderService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -56,39 +58,38 @@ class DuitkuService
         return $this->paymentRepositoryService->getByPaymentGatewayKey('duitku', $modeValue);
     }
 
-    public function setEnv(string|PaymentModeType|null $mode, PaymentRepository $paymentRepo): Config
+    /**
+     * @return array{apiKey: string, merchantCode: string, sandbox: bool, apiBaseUrl: string, popBaseUrl: string}
+     */
+    public function setEnv(string|PaymentModeType|null $mode, PaymentRepository $paymentRepo): array
     {
         $modeValue = PaymentModeType::fromName($mode) ?? (env('IS_DEFAULT_SANDBOX', false) ? PaymentModeType::prod : PaymentModeType::sandbox);
         if (! FormatHelper::isNotEmpty($paymentRepo)) {
             throw new Exception('Payment Repository Not Found');
         }
-        $merchantKey = $paymentRepo->getValue()['duitku_mk'] ?? '';
-        $merchantCode = $paymentRepo->getValue()['duitku_mc'] ?? '';
-        if ($modeValue->isProduction()) {
-            $duitkuConfig = new Config($merchantKey, $merchantCode);
-            $duitkuConfig->setSandboxMode(false);
-            // set log parameter (default : true)
-            $duitkuConfig->setDuitkuLogs(false);
-        } else {
-            $duitkuConfig = new Config($merchantKey, $merchantCode);
-            $duitkuConfig->setSandboxMode(true);
-            // set log parameter (default : true)
-            $duitkuConfig->setDuitkuLogs(true);
-        }
 
-        // set sanitizer (default : true)
-        // $duitkuConfig->setSanitizedMode(false);
-        return $duitkuConfig;
+        $repoValue = $paymentRepo->getValue() ?? [];
+
+        return [
+            'apiKey' => (string) ($repoValue['duitku_mk'] ?? ''),
+            'merchantCode' => (string) ($repoValue['duitku_mc'] ?? ''),
+            'sandbox' => ! $modeValue->isProduction(),
+            'apiBaseUrl' => $modeValue->isProduction()
+                ? 'https://passport.duitku.com'
+                : 'https://sandbox.duitku.com',
+            'popBaseUrl' => $modeValue->isProduction()
+                ? 'https://api-prod.duitku.com'
+                : 'https://api-sandbox.duitku.com',
+        ];
     }
 
     public function checkStatus(Order $order): stdClass
     {
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
         $duitkuConfig = $this->setEnv($order->getMode(), $paymentRepo);
-        $createInvoice = Pop::transactionStatus($order->reference, $duitkuConfig);
-        $response = json_decode($createInvoice);
+        $createInvoice = $this->duitkuRepository->transactionStatus($order->reference, $duitkuConfig);
 
-        return $response;
+        return json_decode($createInvoice);
     }
 
     public function orderDuitku(Request $request, Project $project): array
@@ -165,11 +166,10 @@ class DuitkuService
             $item1,
         ];
 
-        $signature = md5($duitkuConfig->getMerchantCode().$merchantOrderId.$paymentAmount.$duitkuConfig->getApiKey());
-        // dd($signature);
+        $signature = md5($duitkuConfig['merchantCode'].$merchantOrderId.$paymentAmount.$duitkuConfig['apiKey']);
 
         $params = [
-            'merchantCode' => $duitkuConfig->getMerchantCode(),
+            'merchantCode' => $duitkuConfig['merchantCode'],
             'signature' => $signature,
             'paymentAmount' => $paymentAmount,
             'merchantOrderId' => $merchantOrderId,
@@ -200,7 +200,8 @@ class DuitkuService
             $createInvoice = $this->duitkuRepository
                 ->createInvoice($params, $duitkuConfig);
         } else {
-            $createInvoice = Pop::createInvoice($params, $duitkuConfig);
+            $createInvoice = $this->duitkuRepository
+                ->createPopInvoice($params, $duitkuConfig);
         }
 
         $response = json_decode($createInvoice);
@@ -221,7 +222,7 @@ class DuitkuService
         $req['payment_repository_id'] = $paymentRepo->id;
         $req['status'] = OrderStatus::PENDING->value;
 
-        $order = Order::createAndFind($req);
+        $order = $this->orderService->createAndFind($req);
 
         $this->orderHistoryService->log(
             $order,
@@ -261,7 +262,7 @@ class DuitkuService
         $paymentMethod = $request->paymentMethod ?? $request->input('payment_method');
         $params['paymentMethod'] = $paymentMethod;
 
-        $signature = md5($duitkuConfig->getMerchantCode().$params['merchantOrderId'].$params['paymentAmount'].$duitkuConfig->getApiKey());
+        $signature = md5($duitkuConfig['merchantCode'].$params['merchantOrderId'].$params['paymentAmount'].$duitkuConfig['apiKey']);
         $params['signature'] = $signature;
 
         $order->setRequest(json_encode($params));
@@ -306,9 +307,7 @@ class DuitkuService
         LogHelper::sendLog('callback', $request->all());
         $now = Carbon::now();
         $dateBefore = date('Y-m-d', strtotime('-1 week'));
-        $order = Order::where('reference', $request->merchantOrderId)
-            ->whereBetween('created_at', [$dateBefore, $now])
-            ->orderBy('id', 'DESC')->first();
+        $order = $this->orderService->findRecentByReference($request->merchantOrderId, $dateBefore, $now->toDateTimeString());
         if (! $order) {
             throw new Exception('Order not found');
         }
@@ -319,7 +318,7 @@ class DuitkuService
             }
         }
 
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->findOrFailCustom($order->id);
 
         $currentStatus = $order->getStatus();
         if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
@@ -351,9 +350,19 @@ class DuitkuService
         }
 
         $duitkuConfig = $this->setEnv($order->getMode(), $paymentRepo);
-        $_POST = $request->all();
-        $callback = Pop::callback($duitkuConfig);
-        $notif = json_decode((string) $callback);
+        $notif = (object) [
+            'merchantCode' => (string) $request->input('merchantCode'),
+            'amount' => (string) $request->input('amount'),
+            'merchantOrderId' => (string) $request->input('merchantOrderId'),
+            'productDetail' => (string) $request->input('productDetail'),
+            'additionalParam' => $request->input('additionalParam'),
+            'paymentCode' => (string) $request->input('paymentCode'),
+            'resultCode' => (string) $request->input('resultCode'),
+            'merchantUserId' => $request->input('merchantUserId'),
+            'reference' => (string) $request->input('reference'),
+            'signature' => (string) $request->input('signature'),
+            'spUserHash' => $request->input('spUserHash'),
+        ];
 
         // var_dump($callback);
         $status = match ($notif->resultCode) {
@@ -412,7 +421,7 @@ class DuitkuService
         $paymentRepo = $this->paymentRepositoryService->getById($request->paymentRepositoryId);
         $duitkuConfig = $this->setEnv(PaymentModeType::sandbox, $paymentRepo);
         $paymentAmount = '10000'; // "YOUR_AMOUNT";
-        $paymentsDuitku = json_decode(Pop::getPaymentMethod($paymentAmount, $duitkuConfig));
+        $paymentsDuitku = json_decode($this->duitkuRepository->getPaymentMethod($paymentAmount, $duitkuConfig));
 
         // header('Content-Type: application/json');
 

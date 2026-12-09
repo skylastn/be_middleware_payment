@@ -16,11 +16,11 @@ class AuthenticateClientPaymentToken
     private ProjectRepository $projects;
 
     public function __construct(
-        ?RedisServiceInterface $redisService = null,
-        ?ProjectRepository $projects = null
+        RedisServiceInterface $redisService,
+        ProjectRepository $projects
     ) {
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
-        $this->projects = $projects ?? new ProjectRepository;
+        $this->redisService = $redisService;
+        $this->projects = $projects;
     }
 
     public function handle(Request $request, Closure $next): Response

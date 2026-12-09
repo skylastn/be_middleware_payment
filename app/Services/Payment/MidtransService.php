@@ -2,6 +2,7 @@
 
 namespace App\Services\Payment;
 
+use App\Enums\NetworkType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentModeType;
 use App\Http\Helper\FormatHelper;
@@ -16,9 +17,6 @@ use App\Model\Entity\Project;
 use App\Services\Network\NetworkService;
 use Exception;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
-use Midtrans\Config;
-use Midtrans\Notification;
 
 class MidtransService
 {
@@ -28,14 +26,18 @@ class MidtransService
 
     private NetworkService $networkService;
 
+    private OrderService $orderService;
+
     public function __construct(
-        ?PaymentRepositoryService $paymentRepositoryService = null,
-        ?OrderHistoryService $orderHistoryService = null,
-        ?NetworkService $networkService = null,
+        PaymentRepositoryService $paymentRepositoryService,
+        OrderHistoryService $orderHistoryService,
+        NetworkService $networkService,
+        OrderService $orderService,
     ) {
-        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
-        $this->networkService = $networkService ?? new NetworkService;
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->orderHistoryService = $orderHistoryService;
+        $this->networkService = $networkService;
+        $this->orderService = $orderService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -62,7 +64,7 @@ class MidtransService
         $req['mode'] = $mode->value;
         $req['payment_method'] = '';
         $req['amount'] = (float) $paymentAmount;
-        $customerName = trim(($request->firstName ?? '') . ' ' . ($request->lastName ?? ''));
+        $customerName = trim(($request->firstName ?? '').' '.($request->lastName ?? ''));
         $req['name'] = $customerName ?: ($request->customerVaName ?? $request->name ?? null);
         $req['status'] = OrderStatus::PENDING->value;
         $req['return_url'] = $request->returnUrl ?? $request->return_url ?? $project->callback;
@@ -83,7 +85,7 @@ class MidtransService
         ];
 
         $req['request'] = json_encode($params);
-        $order = Order::createAndFind($req);
+        $order = $this->orderService->createAndFind($req);
         LogHelper::sendLog(
             'Request Order Midtrans',
             json_encode($order),
@@ -136,20 +138,29 @@ class MidtransService
 
     public function createTransactionMidtrans(array $body, PaymentRepository $paymentRepo): array
     {
-        $urlOrderMidtrans = $paymentRepo->getValue()['midtrans_url'];
-        $serverKey = $paymentRepo->getValue()['midtrans_serverkey'];
-        $encodedKey = base64_encode($serverKey.':');
+        $config = $paymentRepo->getValue();
+        $urlOrderMidtrans = $config['midtrans_url'] ?? null;
+        $serverKey = $config['midtrans_serverkey'] ?? null;
+
+        if (empty($urlOrderMidtrans) || empty($serverKey)) {
+            throw new Exception('Midtrans repository configuration is incomplete');
+        }
+
+        $headers = [
+            'Authorization' => 'Basic '.base64_encode($serverKey.':'),
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
+        ];
 
         try {
-            $response = Http::timeout(30)
-                ->retry(2, 1000)
-                ->withHeaders([
-                    'Authorization' => "Basic {$encodedKey}",
-                    'Content-Type' => 'application/json',
-                ])
-                ->post($urlOrderMidtrans, $body);
+            $response = $this->networkService->sendRaw(
+                $urlOrderMidtrans,
+                NetworkType::POST,
+                $headers,
+                $body
+            );
 
-            $result['response'] = $response->json();
+            $result['response'] = json_decode((string) $response->body()) ?? (object) ['error_messages' => ['Invalid JSON response from Midtrans']];
             $result['statusCode'] = $response->status();
         } catch (Exception $e) {
             $result['response'] = (object) ['error_messages' => [$e->getMessage()]];
@@ -159,27 +170,64 @@ class MidtransService
         return $result;
     }
 
+    /**
+     * @return object{transaction_status: string, payment_type: string, order_id: string, fraud_status: ?string, transaction_id: ?string}
+     */
+    private function fetchTransactionStatus(string $baseUrl, string $serverKey, string $orderId): object
+    {
+        $headers = [
+            'Accept' => 'application/json',
+            'Authorization' => 'Basic '.base64_encode($serverKey.':'),
+        ];
+
+        $rawResponse = $this->networkService->get(
+            rtrim($baseUrl, '/').'/v2/'.rawurlencode($orderId).'/status',
+            $headers
+        );
+
+        $decoded = json_decode((string) $rawResponse);
+
+        if (! is_object($decoded)) {
+            throw new Exception('Midtrans API returned an invalid transaction status response');
+        }
+
+        if (isset($decoded->status_code) && (int) $decoded->status_code >= 401 && (int) $decoded->status_code !== 407) {
+            throw new Exception('Midtrans API is returning API error. HTTP status code: '.$decoded->status_code);
+        }
+
+        return $decoded;
+    }
+
     public function callback(Request $request): Order
     {
-        $order = Order::where('reference', $request->order_id)->orderBy('id', 'DESC')->first();
+        $order = $this->orderService->latestById((string) $request->order_id);
 
         if (! $order) {
             throw new Exception('Order not found');
         }
 
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->findOrFailCustom($order->id);
         $mode = $order->getMode() ?? PaymentModeType::sandbox;
         $paymentRepo = $this->getPaymentRepo($mode, $order->getPaymentRepositoryId());
-        Config::$serverKey = $paymentRepo->getValue()['midtrans_serverkey'];
-        if ($mode === PaymentModeType::sandbox) {
-            Config::$isProduction = false;
-        }
-        if ($mode->isProduction()) {
-            Config::$isProduction = true;
+        $serverKey = (string) $paymentRepo->getValue()['midtrans_serverkey'];
+        $isProduction = $mode->isProduction() || ! str_starts_with($serverKey, 'SB-');
+        $baseUrl = $isProduction ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+
+        $orderId = (string) $request->input('order_id');
+        $statusCode = (string) $request->input('status_code');
+        $grossAmount = (string) $request->input('gross_amount');
+        $signatureKey = (string) $request->input('signature_key');
+
+        if ($orderId === '' || $statusCode === '' || $grossAmount === '' || $signatureKey === '') {
+            throw new Exception('Missing required Midtrans notification field', 403);
         }
 
-        $notifs = new Notification;
-        $notif = (object) $notifs->getResponse();
+        $expectedSignature = hash('sha512', $orderId.$statusCode.$grossAmount.$serverKey);
+        if (! hash_equals($expectedSignature, $signatureKey)) {
+            throw new Exception('Invalid Midtrans notification signature', 403);
+        }
+
+        $notif = $this->fetchTransactionStatus($baseUrl, $serverKey, $orderId);
         $transaction = $notif->transaction_status;
         $type = $notif->payment_type;
         $reference = $notif->order_id;
@@ -290,8 +338,7 @@ class MidtransService
     }
 
     /**
-     * @param PaymentRepository $repository
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
     public function fetchHistory(PaymentRepository $repository, array $filters = []): array
@@ -308,7 +355,7 @@ class MidtransService
         $page = (int) ($filters['page'] ?? 1);
 
         $headers = [
-            'Authorization' => 'Basic ' . base64_encode($serverKey . ':'),
+            'Authorization' => 'Basic '.base64_encode($serverKey.':'),
             'Accept' => 'application/json',
         ];
         $qs = http_build_query([

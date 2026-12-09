@@ -16,30 +16,52 @@ use App\Services\Network\NetworkService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
-use Xendit\Configuration;
-use Xendit\Invoice\CreateInvoiceRequest;
-use Xendit\Invoice\InvoiceApi;
 
 class XenditService
 {
-    private InvoiceApi $apiInstance;
-
     private PaymentRepositoryService $paymentRepositoryService;
 
     private OrderHistoryService $orderHistoryService;
 
     private NetworkService $networkService;
 
+    private OrderService $orderService;
+
     public function __construct(
-        ?InvoiceApi $apiInstance = null,
-        ?PaymentRepositoryService $paymentRepositoryService = null,
-        ?OrderHistoryService $orderHistoryService = null,
-        ?NetworkService $networkService = null,
+        PaymentRepositoryService $paymentRepositoryService,
+        OrderHistoryService $orderHistoryService,
+        NetworkService $networkService,
+        OrderService $orderService,
     ) {
-        $this->apiInstance = $apiInstance ?? new InvoiceApi;
-        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
-        $this->networkService = $networkService ?? new NetworkService;
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->orderHistoryService = $orderHistoryService;
+        $this->networkService = $networkService;
+        $this->orderService = $orderService;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function createInvoice(string $secretKey, array $params): array
+    {
+        $headers = [
+            'Authorization' => 'Basic '.base64_encode($secretKey.':'),
+            'Accept' => 'application/json',
+        ];
+
+        $rawResponse = $this->networkService->post('https://api.xendit.co/v2/invoices', $headers, $params);
+        $data = json_decode((string) $rawResponse, true);
+
+        if (! is_array($data)) {
+            throw new Exception('Xendit create invoice returned an invalid response');
+        }
+
+        if (isset($data['error_code'])) {
+            throw new Exception('Xendit create invoice failed: '.($data['message'] ?? $data['error_code']));
+        }
+
+        return $data;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -61,8 +83,6 @@ class XenditService
         }
         $secretKey = $paymentRepo->getValue()['xendit_secretkey'] ?? '';
         $urlSuccess = $request->returnUrl ?? $request->return_url ?? '';
-        // Xendit::setApiKey($secretKey);
-        Configuration::setXenditKey($secretKey);
 
         $merchantOrderId = OrderIdGenerator::generate();
         $paymentAmount = $request->paymentAmount;
@@ -73,7 +93,7 @@ class XenditService
         $req['mode'] = $mode->value;
         $req['payment_method'] = '';
         $req['amount'] = (float) $paymentAmount;
-        $customerName = trim(($request->firstName ?? '') . ' ' . ($request->lastName ?? ''));
+        $customerName = trim(($request->firstName ?? '').' '.($request->lastName ?? ''));
         $req['name'] = $customerName ?: ($request->customerVaName ?? $request->name ?? null);
         $req['status'] = OrderStatus::PENDING->value;
         $req['return_url'] = $urlSuccess ?: $project->callback;
@@ -150,10 +170,10 @@ class XenditService
             'reminder_time' => 1,
         ];
 
-        $create_invoice_request = new CreateInvoiceRequest($params);
+        $create_invoice_request = $params;
         $req['request'] = json_encode($params);
-        $order = Order::create($req);
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->createOrder($req);
+        $order = $this->orderService->findOrFailCustom($order->id);
         LogHelper::sendLog(
             'Request Order Xendit',
             json_encode($order),
@@ -161,7 +181,7 @@ class XenditService
             'request_order_xendit'
         );
 
-        $createInvoice = $this->apiInstance->createInvoice($create_invoice_request);
+        $createInvoice = $this->createInvoice($secretKey, $create_invoice_request);
         $result = json_encode($createInvoice);
         LogHelper::sendLog(
             'Response Order Xendit',
@@ -194,11 +214,11 @@ class XenditService
 
     public function callback(Request $request): Order
     {
-        $order = Order::where('reference', $request->external_id)->orderBy('id', 'DESC')->first();
+        $order = $this->orderService->latestById((string) $request->external_id);
         if (! $order) {
             throw new Exception('Order not found');
         }
-        $order = Order::findOrFailCustom($order->id);
+        $order = $this->orderService->findOrFailCustom($order->id);
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
 
         $xenditToken = (string) ($paymentRepo->getValue()['xendit_tokencallback'] ?? '');
@@ -312,8 +332,7 @@ class XenditService
     }
 
     /**
-     * @param PaymentRepository $repository
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
     public function fetchHistory(PaymentRepository $repository, array $filters = []): array
@@ -336,11 +355,11 @@ class XenditService
         }
 
         $headers = [
-            'Authorization' => 'Basic ' . base64_encode($secretKey . ':'),
+            'Authorization' => 'Basic '.base64_encode($secretKey.':'),
             'Accept' => 'application/json',
         ];
         $qs = http_build_query($queryParams);
-        $url = 'https://api.xendit.co/v2/invoices' . ($qs ? '?' . $qs : '');
+        $url = 'https://api.xendit.co/v2/invoices'.($qs ? '?'.$qs : '');
 
         $responseBody = $this->networkService->get($url, $headers);
 

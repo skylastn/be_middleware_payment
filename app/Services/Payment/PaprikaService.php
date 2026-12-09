@@ -41,21 +41,21 @@ class PaprikaService
     private ?array $vaBankCodeMap = null;
 
     public function __construct(
-        ?PaymentRepositoryService $paymentRepositoryService = null,
-        ?RedisServiceInterface $redisService = null,
-        ?OrderHistoryService $orderHistoryService = null,
-        ?OrderService $orderService = null,
-        ?PaymentService $paymentService = null,
-        ?ProjectService $projectService = null,
-        ?NetworkService $networkService = null,
+        PaymentRepositoryService $paymentRepositoryService,
+        RedisServiceInterface $redisService,
+        OrderHistoryService $orderHistoryService,
+        OrderService $orderService,
+        PaymentService $paymentService,
+        ProjectService $projectService,
+        NetworkService $networkService,
     ) {
-        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
-        $this->orderService = $orderService ?? new OrderService;
-        $this->paymentService = $paymentService ?? new PaymentService;
-        $this->projectService = $projectService ?? new ProjectService;
-        $this->networkService = $networkService ?? new NetworkService;
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->redisService = $redisService;
+        $this->orderHistoryService = $orderHistoryService;
+        $this->orderService = $orderService;
+        $this->paymentService = $paymentService;
+        $this->projectService = $projectService;
+        $this->networkService = $networkService;
     }
 
     private function getVABankCodeMap(): array
@@ -713,6 +713,19 @@ class PaprikaService
                 $dateBefore,
                 $now->toDateTimeString()
             );
+        }
+
+        if (! $order && ! empty($request->input('originalReferenceNo'))) {
+            $order = $this->orderService->findRecentByReference(
+                (string) $request->input('originalReferenceNo'),
+                $dateBefore,
+                $now->toDateTimeString()
+            );
+        }
+
+        $valueLookup = $request->input('virtualAccountNo') ?: $request->input('qrString') ?: $request->input('qrContent');
+        if (! $order && ! empty($valueLookup)) {
+            $order = $this->orderService->findOneByValue($valueLookup);
         }
 
         if (! $order) {

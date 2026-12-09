@@ -10,7 +10,6 @@ use App\Services\Payment\PayoutService;
 use App\Services\System\ProjectService;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PayoutController extends Controller
@@ -19,10 +18,10 @@ class PayoutController extends Controller
 
     private ProjectService $projectService;
 
-    public function __construct()
+    public function __construct(PayoutService $payoutService, ProjectService $projectService)
     {
-        $this->payoutService = new PayoutService;
-        $this->projectService = new ProjectService;
+        $this->payoutService = $payoutService;
+        $this->projectService = $projectService;
     }
 
     public function create(CreatePayoutRequest $request): JsonResponse

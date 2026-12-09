@@ -11,31 +11,29 @@ use Exception;
 class PaymentRepositoryService
 {
     public function __construct(
-        private ?PaymentGatewayRepository $paymentGateways = null,
-        private ?PaymentRepositoryRepository $paymentRepositories = null,
-    ) {
-        $this->paymentGateways ??= new PaymentGatewayRepository();
-        $this->paymentRepositories ??= new PaymentRepositoryRepository();
-    }
+        private PaymentGatewayRepository $paymentGateways,
+        private PaymentRepositoryRepository $paymentRepositories,
+    ) {}
 
     public function getById(int|string $id): PaymentRepository
     {
         return PaymentRepository::findOrFailCustom($id);
     }
 
-    public function getByPaymentGatewayKey(string $key,  string $mode): ?PaymentRepository
+    public function getByPaymentGatewayKey(string $key, string $mode): ?PaymentRepository
     {
         $pg = $this->paymentGateways->findByKey($key);
-        if (!FormatHelper::isNotEmpty($pg)) {
+        if (! FormatHelper::isNotEmpty($pg)) {
             throw new Exception('Payment Gateway Not Found');
         }
+
         return $this->paymentRepositories->findByGatewayAndMode($pg->id, $mode);
     }
 
     public function getByGatewayKeyAndClientKey(string $gatewayKey, string $clientKey): ?PaymentRepository
     {
         $pg = $this->paymentGateways->findByKey($gatewayKey);
-        if (!FormatHelper::isNotEmpty($pg)) {
+        if (! FormatHelper::isNotEmpty($pg)) {
             return null;
         }
 

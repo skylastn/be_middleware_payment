@@ -24,23 +24,27 @@ use Throwable;
 class UatTestController extends Controller
 {
     private BankAgiService $bankAgiService;
+
     private PaymentRepositoryService $repositoryService;
+
     private PaymentRepositoryRepository $repositories;
+
     private OrderRepository $orders;
+
     private ProjectService $projectService;
 
     public function __construct(
-        ?BankAgiService $bankAgiService = null,
-        ?PaymentRepositoryService $repositoryService = null,
-        ?PaymentRepositoryRepository $repositories = null,
-        ?OrderRepository $orders = null,
-        ?ProjectService $projectService = null,
+        BankAgiService $bankAgiService,
+        PaymentRepositoryService $repositoryService,
+        PaymentRepositoryRepository $repositories,
+        OrderRepository $orders,
+        ProjectService $projectService,
     ) {
-        $this->bankAgiService = $bankAgiService ?? new BankAgiService;
-        $this->repositoryService = $repositoryService ?? new PaymentRepositoryService;
-        $this->repositories = $repositories ?? new PaymentRepositoryRepository;
-        $this->orders = $orders ?? new OrderRepository;
-        $this->projectService = $projectService ?? new ProjectService;
+        $this->bankAgiService = $bankAgiService;
+        $this->repositoryService = $repositoryService;
+        $this->repositories = $repositories;
+        $this->orders = $orders;
+        $this->projectService = $projectService;
     }
 
     public function repositories(Request $request, string $gateway): JsonResponse
@@ -211,11 +215,7 @@ class UatTestController extends Controller
 
     public function listOrders(Request $request): JsonResponse
     {
-        $rows = Order::withoutEagerLoads()
-            ->where('type', 'TEST')
-            ->orderByDesc('id')
-            ->limit((int) $request->query('per_page', 20))
-            ->get()
+        $rows = $this->orders->latestByTypeWithoutEagerLoads('TEST', (int) $request->query('per_page', 20))
             ->map(fn (Order $o) => [
                 'reference' => $o->getReference(),
                 'bill_number' => $o->getGatewayBillNumber(),
@@ -280,7 +280,7 @@ class UatTestController extends Controller
                 'slug' => ProjectSlug::BANK_AGI->value,
                 'key' => 'test_key',
                 'secure' => 'test_secure',
-                'callback' => env('APP_URL', 'http://localhost:8000') . '/api/callback/' . ProjectSlug::BANK_AGI->value,
+                'callback' => env('APP_URL', 'http://localhost:8000').'/api/callback/'.ProjectSlug::BANK_AGI->value,
                 'value' => 'test_project_token_system',
             ]
         );
@@ -293,7 +293,7 @@ class UatTestController extends Controller
     {
         return new Request([
             'paymentRepositoryId' => $repository->getAttribute('id'),
-            'merchantOrderId' => 'UAT-' . strtoupper(Str::random(12)),
+            'merchantOrderId' => 'UAT-'.strtoupper(Str::random(12)),
             'paymentAmount' => $data['amount'],
             'paymentMethod' => 'qris',
             'mode' => $repository->getMode()?->value,
@@ -309,6 +309,6 @@ class UatTestController extends Controller
     {
         [$whole, $fraction] = array_pad(explode('.', ltrim((string) $amount, '+'), 2), 2, '');
 
-        return (ltrim($whole, '0') ?: '0') . '.' . str_pad($fraction, 2, '0');
+        return (ltrim($whole, '0') ?: '0').'.'.str_pad($fraction, 2, '0');
     }
 }

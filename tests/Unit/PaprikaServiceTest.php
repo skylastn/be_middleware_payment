@@ -8,7 +8,9 @@ use App\Model\Entity\Order;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
+use App\Repository\Payment\PaymentRepositoryRepository;
 use App\Services\Payment\PaprikaService;
+use App\Services\System\RedisService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -17,16 +19,20 @@ use Tests\TestCase;
 class PaprikaServiceTest extends TestCase
 {
     private PaprikaService $service;
+
     private PaymentGateway $gateway;
+
     private PaymentRepository $repo;
+
     private string $privateKeyPem;
+
     private string $publicKeyPem;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->service = new PaprikaService();
+        $this->service = app(PaprikaService::class);
 
         $keyPair = openssl_pkey_new([
             'private_key_bits' => 2048,
@@ -44,7 +50,7 @@ class PaprikaServiceTest extends TestCase
 
         $this->repo = PaymentRepository::create([
             'payment_gateway_id' => $this->gateway->id,
-            'key' => 'paprika_sandbox_' . uniqid(),
+            'key' => 'paprika_sandbox_'.uniqid(),
             'mode' => PaymentModeType::sandbox->value,
             'value' => [
                 'api_key_paprika' => 'test-client-key-12345',
@@ -168,7 +174,7 @@ class PaprikaServiceTest extends TestCase
     public function test_callback_throws_on_missing_required_fields(): void
     {
         $order = Order::create([
-            'id' => date('Ymd') . '-00901',
+            'id' => date('Ymd').'-00901',
             'type' => 'AD',
             'reference' => 'AD-FM-0000071',
             'status' => OrderStatus::PENDING,
@@ -195,7 +201,7 @@ class PaprikaServiceTest extends TestCase
     public function test_callback_idempotent_on_success_order(): void
     {
         $order = Order::create([
-            'id' => date('Ymd') . '-00902',
+            'id' => date('Ymd').'-00902',
             'type' => 'AD',
             'reference' => 'AD-FM-0000071',
             'status' => OrderStatus::SUCCESS,
@@ -225,7 +231,7 @@ class PaprikaServiceTest extends TestCase
     public function test_callback_throws_on_invalid_signature(): void
     {
         $order = Order::create([
-            'id' => date('Ymd') . '-00903',
+            'id' => date('Ymd').'-00903',
             'type' => 'AD',
             'reference' => 'AD-FM-0000072',
             'status' => OrderStatus::PENDING,
@@ -238,7 +244,7 @@ class PaprikaServiceTest extends TestCase
             $this->expectException(\Exception::class);
             $this->expectExceptionMessage('Invalid callback signature');
 
-            $redis = new \App\Services\System\RedisService;
+            $redis = new RedisService;
             $redis->storeSnapAccessToken('valid-token', 'test-client-key-12345', 900);
 
             $body = [
@@ -280,14 +286,14 @@ class PaprikaServiceTest extends TestCase
         $requestBody = json_encode($body);
         $bodyHash = hash('sha256', $requestBody);
         $token = 'test-unit-token';
-        $redis = new \App\Services\System\RedisService;
+        $redis = new RedisService;
         $redis->storeSnapAccessToken($token, $clientKey, 900);
 
         $stringToSign = "POST:/api/paprika/callback:{$token}:{$bodyHash}:{$timestamp}";
         $signature = base64_encode(hash_hmac('sha512', $stringToSign, $clientSecret, true));
 
         $order = Order::create([
-            'id' => date('Ymd') . '-00904',
+            'id' => date('Ymd').'-00904',
             'type' => 'AD',
             'reference' => 'AD-FM-0000073',
             'status' => OrderStatus::PENDING,
@@ -334,7 +340,7 @@ class PaprikaServiceTest extends TestCase
 
     public function test_new_paprika_credential_structure_flow(): void
     {
-        $repoRepo = new \App\Repository\Payment\PaymentRepositoryRepository();
+        $repoRepo = new PaymentRepositoryRepository;
 
         $apiKeyPaprika = 'test_key_paprika_abc123';
         $apiSecretPaprika = 'test_secret_paprika_xyz789';
@@ -343,7 +349,7 @@ class PaprikaServiceTest extends TestCase
 
         $newRepo = PaymentRepository::create([
             'payment_gateway_id' => $this->gateway->id,
-            'key' => 'paprika_new_config_' . uniqid(),
+            'key' => 'paprika_new_config_'.uniqid(),
             'mode' => PaymentModeType::sandbox->value,
             'value' => [
                 'api_key_paprika' => $apiKeyPaprika,
@@ -389,15 +395,16 @@ class PaprikaServiceTest extends TestCase
             $this->assertEquals($expectedSignature, $symSig['X-SIGNATURE']);
 
             // 5. Callback signature uses api_secret and verifies X-PARTNER-ID against api_client
+            $uniqueRef = 'AD-FM-'.substr(uniqid(), -8);
             $cbBody = [
-                'originalPartnerReferenceNo' => 'FM-0000099',
-                'originalReferenceNo' => 'AD-FM-0000099',
+                'originalPartnerReferenceNo' => 'FM-'.substr($uniqueRef, 6),
+                'originalReferenceNo' => $uniqueRef,
                 'latestTransactionStatus' => '00',
             ];
             $cbJson = json_encode($cbBody);
             $cbBodyHash = hash('sha256', $cbJson);
             $cbToken = 'test-new-cb-token';
-            $redis = new \App\Services\System\RedisService;
+            $redis = new RedisService;
             $redis->storeSnapAccessToken($cbToken, $apiClient, 900);
 
             $cbTimestamp = '2026-09-15T12:00:00+00:00';
@@ -406,9 +413,9 @@ class PaprikaServiceTest extends TestCase
             $cbSignature = base64_encode(hash_hmac('sha512', $cbStringToSign, $apiSecret, true));
 
             $order = Order::create([
-                'id' => date('Ymd') . '-00999',
+                'id' => date('Ymd').'-'.random_int(10000, 99999),
                 'type' => 'AD',
-                'reference' => 'AD-FM-0000099',
+                'reference' => $uniqueRef,
                 'status' => OrderStatus::PENDING,
                 'mode' => PaymentModeType::sandbox,
                 'payment_repository_id' => $newRepo->id,
@@ -458,7 +465,7 @@ class PaprikaServiceTest extends TestCase
     {
         $repo = PaymentRepository::create([
             'payment_gateway_id' => $this->gateway->id,
-            'key' => 'paprika_keys_test_' . uniqid(),
+            'key' => 'paprika_keys_test_'.uniqid(),
             'mode' => PaymentModeType::sandbox->value,
             'value' => [
                 'api_key_paprika' => 'test-api-key-paprika',
@@ -507,15 +514,16 @@ class PaprikaServiceTest extends TestCase
             $this->assertNotEmpty($json['accessToken']);
 
             // 3. callback signature verification when Paprika signed /paprika/callback (without /api)
+            $uniqueRef = 'PROJ-REF-'.strtoupper(substr(uniqid(), -8));
             $cbBody = [
-                'originalPartnerReferenceNo' => 'REF-SNAP-TEST-01',
-                'originalReferenceNo' => 'PROJ-REF-SNAP-TEST-01',
+                'originalPartnerReferenceNo' => 'REF-'.substr($uniqueRef, 9),
+                'originalReferenceNo' => $uniqueRef,
                 'latestTransactionStatus' => '00',
             ];
             $cbJson = json_encode($cbBody);
             $cbBodyHash = hash('sha256', $cbJson);
             $cbToken = 'test-token-without-api';
-            $redis = new \App\Services\System\RedisService;
+            $redis = new RedisService;
             $redis->storeSnapAccessToken($cbToken, 'test-api-client-snap', 900);
 
             $cbTimestamp = '2026-09-17T14:41:54+07:00';
@@ -524,9 +532,9 @@ class PaprikaServiceTest extends TestCase
             $cbSignature = base64_encode(hash_hmac('sha512', $signedStringToSign, 'test-api-secret-snap', true));
 
             $order = Order::create([
-                'id' => date('Ymd') . '-00888',
+                'id' => date('Ymd').'-'.random_int(10000, 99999),
                 'type' => 'PROJ',
-                'reference' => 'PROJ-REF-SNAP-TEST-01',
+                'reference' => $uniqueRef,
                 'status' => OrderStatus::PENDING,
                 'mode' => PaymentModeType::sandbox,
                 'payment_repository_id' => $repo->id,

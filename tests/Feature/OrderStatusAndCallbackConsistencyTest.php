@@ -342,7 +342,7 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
             )
             ->willReturn(json_encode(['order_id' => 'MTD-DI-001', 'transaction_status' => 'settlement']));
 
-        $midtransService = new MidtransService(networkService: $midtransNetwork);
+        $midtransService = app(MidtransService::class, ['networkService' => $midtransNetwork]);
         $this->assertSame('settlement', $midtransService->checkStatus($midtransOrder)['transaction_status']);
 
         $xenditGateway = PaymentGateway::create([
@@ -376,7 +376,7 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
             )
             ->willReturn(json_encode(['id' => 'inv_di_123', 'status' => 'PAID']));
 
-        $xenditService = new XenditService(networkService: $xenditNetwork);
+        $xenditService = app(XenditService::class, ['networkService' => $xenditNetwork]);
         $this->assertSame('PAID', $xenditService->checkStatus($xenditOrder)['status']);
     }
 
@@ -467,11 +467,11 @@ class OrderStatusAndCallbackConsistencyTest extends PaymentTestCase
                 'statusMessage' => 'SUCCESS',
             ]);
 
-        $controller = new OrderController(
-            service: $orderServiceMock,
-            projectService: $projectServiceMock,
-            duitkuService: $duitkuMock,
-        );
+        $controller = app(OrderController::class, [
+            'service' => $orderServiceMock,
+            'projectService' => $projectServiceMock,
+            'duitkuService' => $duitkuMock,
+        ]);
 
         $response = $controller->checkOrderStatus(Request::create('/api/order/checkOrderStatus', 'GET', ['reference' => 'DTK-DI-001']));
         $payload = $response->getData(true);

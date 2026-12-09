@@ -41,21 +41,21 @@ class PaymentService
     private RedisServiceInterface $redisService;
 
     public function __construct(
-        ?PaymentCategoryRepository $paymentCategories = null,
-        ?PaymentMethodRepository $paymentMethods = null,
-        ?PaymentGatewayRepository $paymentGateways = null,
-        ?PaymentRepositoryRepository $paymentRepositories = null,
-        ?SettingRepository $settings = null,
-        ?ProjectService $projectService = null,
-        ?RedisServiceInterface $redisService = null
+        PaymentCategoryRepository $paymentCategories,
+        PaymentMethodRepository $paymentMethods,
+        PaymentGatewayRepository $paymentGateways,
+        PaymentRepositoryRepository $paymentRepositories,
+        SettingRepository $settings,
+        ProjectService $projectService,
+        RedisServiceInterface $redisService
     ) {
-        $this->paymentCategories = $paymentCategories ?? new PaymentCategoryRepository;
-        $this->paymentMethods = $paymentMethods ?? new PaymentMethodRepository;
-        $this->paymentGateways = $paymentGateways ?? new PaymentGatewayRepository;
-        $this->paymentRepositories = $paymentRepositories ?? new PaymentRepositoryRepository;
-        $this->settings = $settings ?? new SettingRepository;
-        $this->projectService = $projectService ?? new ProjectService;
-        $this->redisService = $redisService ?? app(RedisServiceInterface::class);
+        $this->paymentCategories = $paymentCategories;
+        $this->paymentMethods = $paymentMethods;
+        $this->paymentGateways = $paymentGateways;
+        $this->paymentRepositories = $paymentRepositories;
+        $this->settings = $settings;
+        $this->projectService = $projectService;
+        $this->redisService = $redisService;
     }
 
     public function getBankCodeMapByGatewayKey(string $gatewayKey): array

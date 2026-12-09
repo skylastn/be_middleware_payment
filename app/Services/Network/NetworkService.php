@@ -3,13 +3,17 @@
 namespace App\Services\Network;
 
 use App\Enums\NetworkType;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 class NetworkService
 {
     private string $url;
+
     private NetworkType $method;
+
     private array $header;
+
     private ?array $body;
 
     public function __construct(
@@ -31,16 +35,24 @@ class NetworkService
         ?array $body = null,
         array $options = []
     ): ?string {
-        if ($body !== null) {
+        return $this->sendRaw($url, $method, $header, $body, $options)->body();
+    }
+
+    public function sendRaw(
+        string $url,
+        NetworkType $method = NetworkType::GET,
+        array $header = [],
+        ?array $body = null,
+        array $options = []
+    ): Response {
+        if ($body !== null && ! array_key_exists('body', $options) && ! array_key_exists('form_params', $options)) {
             $options['json'] = $body;
         }
 
-        $response = Http::withHeaders($header)
+        return Http::withHeaders($header)
             ->timeout(60)
             ->connectTimeout(10)
             ->send($method->value, $url, $options);
-
-        return $response->body();
     }
 
     public function post(string $url, array $header = [], ?array $body = null, array $options = []): ?string

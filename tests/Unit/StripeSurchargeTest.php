@@ -15,7 +15,7 @@ class StripeSurchargeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new StripeService();
+        $this->service = app(StripeService::class);
     }
 
     public function test_surcharge_mode_enum_helpers(): void
@@ -41,7 +41,7 @@ class StripeSurchargeTest extends TestCase
 
     public function test_default_middleware_calc_with_currency_rates(): void
     {
-        $repo = new PaymentRepository();
+        $repo = new PaymentRepository;
         $repo->value = [];
 
         // When request is plain without surcharge fields, defaults to middleware_calc with MYR rates (3.0% + RM 1.00)
@@ -65,7 +65,7 @@ class StripeSurchargeTest extends TestCase
 
     public function test_explicit_none_surcharge(): void
     {
-        $repo = new PaymentRepository();
+        $repo = new PaymentRepository;
         $repo->value = [];
 
         $request = new Request([
@@ -86,7 +86,7 @@ class StripeSurchargeTest extends TestCase
 
     public function test_middleware_calc_surcharge_via_request(): void
     {
-        $repo = new PaymentRepository();
+        $repo = new PaymentRepository;
         $repo->value = [];
 
         $request = new Request([
@@ -115,7 +115,7 @@ class StripeSurchargeTest extends TestCase
 
     public function test_middleware_calc_surcharge_via_repo_config(): void
     {
-        $repo = new PaymentRepository();
+        $repo = new PaymentRepository;
         $repo->value = [
             'surcharge_mode' => 'middleware_calc',
             'surcharge_percent' => 2.9,
@@ -143,7 +143,7 @@ class StripeSurchargeTest extends TestCase
 
     public function test_stripe_automatic_surcharge(): void
     {
-        $repo = new PaymentRepository();
+        $repo = new PaymentRepository;
         $repo->value = [
             'surcharge_mode' => 'stripe_automatic',
         ];
@@ -165,7 +165,7 @@ class StripeSurchargeTest extends TestCase
 
     public function test_middleware_calc_surcharge_via_nested_stripe_object(): void
     {
-        $repo = new PaymentRepository();
+        $repo = new PaymentRepository;
         $repo->value = [];
 
         $request = new Request([

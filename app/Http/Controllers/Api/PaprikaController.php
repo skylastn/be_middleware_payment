@@ -15,9 +15,9 @@ class PaprikaController extends Controller
 {
     private PaprikaService $paprikaService;
 
-    public function __construct()
+    public function __construct(PaprikaService $paprikaService)
     {
-        $this->paprikaService = new PaprikaService;
+        $this->paprikaService = $paprikaService;
     }
 
     public function snapAccessTokenB2B(Request $request): JsonResponse
@@ -37,7 +37,7 @@ class PaprikaController extends Controller
 
             return response()->json([
                 'responseCode' => '5007300',
-                'responseMessage' => 'General Error [' . $ex->getMessage() . ']',
+                'responseMessage' => 'General Error ['.$ex->getMessage().']',
             ], 500);
         }
     }

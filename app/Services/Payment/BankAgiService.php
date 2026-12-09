@@ -12,9 +12,7 @@ use App\Jobs\ProcessAgiCallbackJob;
 use App\Model\Entity\Order;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
-use App\Repository\Payment\OrderRepository;
 use App\Services\Network\NetworkService;
-use App\Services\System\RedisService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -42,24 +40,20 @@ class BankAgiService
 
     private OrderService $orderService;
 
-    private OrderRepository $orders;
-
     private OrderHistoryService $orderHistoryService;
 
     public function __construct(
-        ?PaymentRepositoryService $paymentRepositoryService = null,
-        ?RedisServiceInterface $redisService = null,
-        ?NetworkService $networkService = null,
-        ?OrderService $orderService = null,
-        ?OrderRepository $orders = null,
-        ?OrderHistoryService $orderHistoryService = null,
+        PaymentRepositoryService $paymentRepositoryService,
+        RedisServiceInterface $redisService,
+        NetworkService $networkService,
+        OrderService $orderService,
+        OrderHistoryService $orderHistoryService,
     ) {
-        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
-        $this->redisService = $redisService ?? new RedisService;
-        $this->networkService = $networkService ?? new NetworkService;
-        $this->orderService = $orderService ?? new OrderService;
-        $this->orders = $orders ?? new OrderRepository;
-        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
+        $this->paymentRepositoryService = $paymentRepositoryService;
+        $this->redisService = $redisService;
+        $this->networkService = $networkService;
+        $this->orderService = $orderService;
+        $this->orderHistoryService = $orderHistoryService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): PaymentRepository
@@ -101,7 +95,7 @@ class BankAgiService
 
         $publicKey = openssl_pkey_get_public(str_replace('\\n', "\n", $this->requiredConfig($config, 'bank_public_key')));
         $decodedSignature = base64_decode($signature, true);
-        if ($publicKey === false || $decodedSignature === false || openssl_verify($clientKey . '|' . $timestamp, $decodedSignature, $publicKey, OPENSSL_ALGO_SHA256) !== 1) {
+        if ($publicKey === false || $decodedSignature === false || openssl_verify($clientKey.'|'.$timestamp, $decodedSignature, $publicKey, OPENSSL_ALGO_SHA256) !== 1) {
             throw new BankAgiException('4017300', 'Unauthorized [Signature]', 401);
         }
 
@@ -126,18 +120,18 @@ class BankAgiService
     {
         $body = $request->getContent();
         if (strlen($body) > self::MAX_BODY_BYTES) {
-            throw new BankAgiException('413' . $serviceCode . '00', 'Payload Too Large', 413);
+            throw new BankAgiException('413'.$serviceCode.'00', 'Payload Too Large', 413);
         }
 
         if (! $request->isJson() || ! json_validate($body)) {
-            throw new BankAgiException('400' . $serviceCode . '01', 'Invalid Field Format [body]', 400);
+            throw new BankAgiException('400'.$serviceCode.'01', 'Invalid Field Format [body]', 400);
         }
     }
 
     public function signAsymmetric(string $clientId, string $timestamp, string $privateKey): string
     {
         $key = openssl_pkey_get_private(str_replace('\\n', "\n", $privateKey));
-        if ($key === false || ! openssl_sign($clientId . '|' . $timestamp, $signature, $key, OPENSSL_ALGO_SHA256)) {
+        if ($key === false || ! openssl_sign($clientId.'|'.$timestamp, $signature, $key, OPENSSL_ALGO_SHA256)) {
             throw new RuntimeException('Unable to sign AGI access token request');
         }
 
@@ -152,7 +146,7 @@ class BankAgiService
         }
 
         $hash = hash('sha256', preg_replace('/\s+/', '', $body));
-        $stringToSign = strtoupper($method) . ':' . $path . ':' . $token . ':' . $hash . ':' . $timestamp;
+        $stringToSign = strtoupper($method).':'.$path.':'.$token.':'.$hash.':'.$timestamp;
 
         return hash_hmac('sha512', $stringToSign, $decodedSecret);
     }
@@ -163,7 +157,7 @@ class BankAgiService
         $clientId = $this->requiredConfig($config, 'bank_client_id');
         $privateKey = $this->requiredConfig($config, 'private_key');
         $url = $this->baseUrl($repository);
-        $cacheKey = 'bank_agi:outbound_token:' . hash('sha256', json_encode([
+        $cacheKey = 'bank_agi:outbound_token:'.hash('sha256', json_encode([
             $repository->getAttribute('id'),
             $url,
             $clientId,
@@ -191,7 +185,7 @@ class BankAgiService
         ];
 
         $response = $this->decodeResponse($this->postToBank(
-            $url . self::TOKEN_PATH,
+            $url.self::TOKEN_PATH,
             $headers,
             ['grantType' => 'client_credentials', 'additionalInfo' => (object) []],
         ), '2007300', ['endpoint' => self::TOKEN_PATH]);
@@ -216,7 +210,7 @@ class BankAgiService
     public function order(Request $request, Project $project, ?Order $existingOrder = null): array
     {
         if ($existingOrder !== null) {
-            $existingOrder = $this->orders->findByIdForUpdate($existingOrder->getId());
+            $existingOrder = $this->orderService->findByIdForUpdate($existingOrder->getId());
             if (! $existingOrder) {
                 throw new RuntimeException('AGI order not found');
             }
@@ -253,7 +247,7 @@ class BankAgiService
 
         $repository = $this->getPaymentRepo($request->input('mode'), $request->input('paymentRepositoryId'));
         $config = $repository->getValue();
-        $reference = $existingOrder?->getReference() ?? $project->getType() . '-' . $request->input('merchantOrderId');
+        $reference = $existingOrder?->getReference() ?? $project->getType().'-'.$request->input('merchantOrderId');
         $validity = (int) $request->input('expiryPeriod', $config['validity_period'] ?? 60);
         if ($validity < 1 || $validity > 1440) {
             throw new RuntimeException('AGI validity period must be between 1 and 1440 minutes');
@@ -340,7 +334,7 @@ class BankAgiService
                 'payment_repository_id' => $repository->getAttribute('id'),
                 'payment_method' => 'AGI_QRIS',
                 'amount' => $amount,
-                'name' => trim($request->input('firstName', '') . ' ' . $request->input('lastName', '')) ?: $request->input('name'),
+                'name' => trim($request->input('firstName', '').' '.$request->input('lastName', '')) ?: $request->input('name'),
                 'email' => $request->input('email'),
                 'return_url' => $request->input('returnUrl', $request->input('return_url', $project->getCallback())),
                 'expired_at' => $expiredAt,
@@ -360,7 +354,7 @@ class BankAgiService
         $link = $response['qrContent'];
         if ((string) $request->input('version') === '2') {
             $token = $this->redisService->generatePaymentToken((int) $project->getAttribute('id'), $project->getValue(), $reference);
-            $link = rtrim($paymentUrl, '/') . '/detailpayment?' . http_build_query([
+            $link = rtrim($paymentUrl, '/').'/detailpayment?'.http_build_query([
                 'token' => $token,
                 'reference' => $reference,
             ]);
@@ -390,7 +384,7 @@ class BankAgiService
             'serviceCode' => '18',
             'merchantId' => $merchantId,
             'subMerchantId' => $merchantId,
-            'additionalInfo' => array_merge($this->additionalInfo($config, $this->deviceIdFromOrder($order)), ['billNumber' => $invalidBillNumber ? 'UAT-' . strtoupper(bin2hex(random_bytes(12))) : $order->getGatewayBillNumber()]),
+            'additionalInfo' => array_merge($this->additionalInfo($config, $this->deviceIdFromOrder($order)), ['billNumber' => $invalidBillNumber ? 'UAT-'.strtoupper(bin2hex(random_bytes(12))) : $order->getGatewayBillNumber()]),
         ];
 
         return $this->sendTransaction($repository, self::QUERY_PATH, $body, '2001800');
@@ -399,7 +393,7 @@ class BankAgiService
     public function callback(Request $request): array
     {
         $repository = $this->authenticateCallback($request);
-        $order = $this->orders->findByGatewayBillNumber(
+        $order = $this->orderService->findByGatewayBillNumber(
             $repository->getAttribute('id'),
             (string) $request->input('additionalInfo.billNumber'),
         );
@@ -522,7 +516,7 @@ class BankAgiService
         $secret = (string) $this->requiredConfig($config, 'bank_client_secret');
 
         $body = [
-            'partnerReferenceNo' => 'AGI-UAT-' . strtoupper(bin2hex(random_bytes(6))),
+            'partnerReferenceNo' => 'AGI-UAT-'.strtoupper(bin2hex(random_bytes(6))),
             'amount' => ['value' => '10000.00', 'currency' => 'IDR'],
             'merchantId' => $case === 'invalid_merchant' ? 'ID0000000000000' : (string) $this->requiredConfig($config, 'merchant_id'),
             'validityPeriod' => '60',
@@ -559,23 +553,23 @@ class BankAgiService
                 $rawBody = json_encode($body, JSON_THROW_ON_ERROR);
                 break;
             default:
-                throw new RuntimeException('Unknown AGI probe case: ' . $case);
+                throw new RuntimeException('Unknown AGI probe case: '.$case);
         }
 
         $headers = [
             'Content-Type' => 'application/json',
-            'Authorization' => 'Bearer ' . $token,
+            'Authorization' => 'Bearer '.$token,
             'X-TIMESTAMP' => $timestamp,
             'X-PARTNER-ID' => $bankClientId,
-            'X-EXTERNAL-ID' => $case === 'duplicate_external_id' ? '20261022000000000001' : now('UTC')->format('YmdHis') . sprintf('%018d', random_int(0, 999999999999999999)),
+            'X-EXTERNAL-ID' => $case === 'duplicate_external_id' ? '20261022000000000001' : now('UTC')->format('YmdHis').sprintf('%018d', random_int(0, 999999999999999999)),
             'CHANNEL-ID' => $channelId,
             'X-SIGNATURE' => $this->signSymmetric($secret, 'POST', $path, $token, $rawBody, $timestamp),
         ];
         if ($case === 'unauthorized_signature') {
-            $headers['X-SIGNATURE'] = $this->signSymmetric($secret, 'POST', $path, $token, $rawBody . 'tampered', $timestamp);
+            $headers['X-SIGNATURE'] = $this->signSymmetric($secret, 'POST', $path, $token, $rawBody.'tampered', $timestamp);
         }
 
-        $url = $this->baseUrl($repository) . $path;
+        $url = $this->baseUrl($repository).$path;
         LogHelper::sendLog('UAT Probe Bank AGI', ['case' => $case, 'url' => $url, 'header' => $headers, 'body' => $body], '', 'uat_probe_bank_agi');
 
         $raw = $this->networkService->post($url, $headers, json_decode($rawBody, true), ['allow_redirects' => false]);
@@ -612,15 +606,15 @@ class BankAgiService
         $timestamp = $this->timestamp();
         $headers = [
             'Content-Type' => 'application/json',
-            'Authorization' => 'Bearer ' . $token,
+            'Authorization' => 'Bearer '.$token,
             'X-TIMESTAMP' => $timestamp,
             'X-PARTNER-ID' => $this->requiredConfig($config, 'bank_client_id'),
-            'X-EXTERNAL-ID' => now('UTC')->format('YmdHis') . sprintf('%018d', random_int(0, 999999999999999999)),
+            'X-EXTERNAL-ID' => now('UTC')->format('YmdHis').sprintf('%018d', random_int(0, 999999999999999999)),
             'CHANNEL-ID' => $channelId,
             'X-SIGNATURE' => $this->signSymmetric($this->requiredConfig($config, 'bank_client_secret'), 'POST', $path, $token, json_encode($body, JSON_THROW_ON_ERROR), $timestamp),
         ];
 
-        return $this->decodeResponse($this->postToBank($this->baseUrl($repository) . $path, $headers, $body), $successCode, [
+        return $this->decodeResponse($this->postToBank($this->baseUrl($repository).$path, $headers, $body), $successCode, [
             'endpoint' => $path,
             'external_id' => $headers['X-EXTERNAL-ID'],
             'repository_id' => $repository->getAttribute('id'),
@@ -665,7 +659,7 @@ class BankAgiService
                 'response_code' => $code,
                 'response_message' => $message,
             ]);
-            throw new RuntimeException('AGI request failed: ' . $message);
+            throw new RuntimeException('AGI request failed: '.$message);
         }
 
         return $response;
@@ -688,7 +682,7 @@ class BankAgiService
 
     private function generateDeviceId(): string
     {
-        return 'DIV' . strtoupper(bin2hex(random_bytes(4)));
+        return 'DIV'.strtoupper(bin2hex(random_bytes(4)));
     }
 
     /**
@@ -725,7 +719,7 @@ class BankAgiService
     private function requiredConfig(array $config, string $key): string
     {
         if (! isset($config[$key]) || ! is_string($config[$key]) || trim($config[$key]) === '') {
-            throw new RuntimeException('AGI ' . $key . ' is not configured');
+            throw new RuntimeException('AGI '.$key.' is not configured');
         }
 
         return $config[$key];
@@ -735,14 +729,14 @@ class BankAgiService
     {
         [$whole, $fraction] = array_pad(explode('.', ltrim((string) $amount, '+'), 2), 2, '');
 
-        return (ltrim($whole, '0') ?: '0') . '.' . str_pad($fraction, 2, '0');
+        return (ltrim($whole, '0') ?: '0').'.'.str_pad($fraction, 2, '0');
     }
 
     private function requiredHeader(Request $request, string $header, string $serviceCode): string
     {
         $value = $request->header($header);
         if (! is_string($value) || trim($value) === '') {
-            throw new BankAgiException('400' . $serviceCode . '02', 'Invalid Mandatory Field [' . $header . ']', 400);
+            throw new BankAgiException('400'.$serviceCode.'02', 'Invalid Mandatory Field ['.$header.']', 400);
         }
 
         $maxLength = match ($header) {
@@ -753,7 +747,7 @@ class BankAgiService
             default => 128,
         };
         if (strlen($value) > $maxLength) {
-            throw new BankAgiException('400' . $serviceCode . '01', 'Invalid Field Format [' . $header . ']', 400);
+            throw new BankAgiException('400'.$serviceCode.'01', 'Invalid Field Format ['.$header.']', 400);
         }
 
         return $value;
@@ -764,20 +758,20 @@ class BankAgiService
         // Accepts ISO-8601 offsets with or without a colon ("+07:00" / "+0700"),
         // which is what AGI actually sends.
         if (! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})$/', $timestamp)) {
-            throw new BankAgiException('400' . $serviceCode . '01', 'Invalid Field Format [X-TIMESTAMP]', 400);
+            throw new BankAgiException('400'.$serviceCode.'01', 'Invalid Field Format [X-TIMESTAMP]', 400);
         }
         if (! checkdate((int) substr($timestamp, 5, 2), (int) substr($timestamp, 8, 2), (int) substr($timestamp, 0, 4))) {
-            throw new BankAgiException('400' . $serviceCode . '01', 'Invalid Field Format [X-TIMESTAMP]', 400);
+            throw new BankAgiException('400'.$serviceCode.'01', 'Invalid Field Format [X-TIMESTAMP]', 400);
         }
 
         try {
             $parsed = Carbon::parse($timestamp);
         } catch (\Throwable) {
-            throw new BankAgiException('400' . $serviceCode . '01', 'Invalid Field Format [X-TIMESTAMP]', 400);
+            throw new BankAgiException('400'.$serviceCode.'01', 'Invalid Field Format [X-TIMESTAMP]', 400);
         }
 
         if (abs(now()->diffInSeconds($parsed, false)) > 300) {
-            throw new BankAgiException('401' . $serviceCode . '00', 'Unauthorized [Timestamp expired]', 401);
+            throw new BankAgiException('401'.$serviceCode.'00', 'Unauthorized [Timestamp expired]', 401);
         }
     }
 
@@ -818,7 +812,7 @@ class BankAgiService
 
     private function tokenKey(string $token): string
     {
-        return 'agi:snap_token:' . hash('sha256', $token);
+        return 'agi:snap_token:'.hash('sha256', $token);
     }
 
     private function timestamp(): string

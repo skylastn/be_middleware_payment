@@ -7,6 +7,7 @@ use App\Model\Entity\PaymentCategory;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\PaymentMethod;
 use App\Model\Entity\User;
+use App\Services\Payment\PaymentService;
 use Database\Seeders\PaymentCategorySeeder;
 use Database\Seeders\PaymentMethodSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -23,7 +24,7 @@ class PaymentCategoryAndMethodTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin Seeder Test',
-            'email' => 'admin-seeder-' . uniqid() . '@example.com',
+            'email' => 'admin-seeder-'.uniqid().'@example.com',
             'password' => Hash::make('password'),
             'role' => UserRole::ADMIN,
         ]);
@@ -331,7 +332,7 @@ class PaymentCategoryAndMethodTest extends TestCase
             'is_active' => true,
         ]);
 
-        $paymentService = new \App\Services\Payment\PaymentService();
+        $paymentService = app(PaymentService::class);
         $mapActive = $paymentService->getBankCodeMapByGatewayKey('paprika');
         $this->assertArrayHasKey('VA_TEST_ACTIVE', $mapActive);
         $this->assertEquals('999', $mapActive['VA_TEST_ACTIVE']);
