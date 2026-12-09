@@ -151,7 +151,7 @@ class PayoutService
             PayoutGateway::Stripe => new StripePayoutService($this->paymentRepositoryService),
             PayoutGateway::Duitku,
             PayoutGateway::Xendit,
-            PayoutGateway::Midtrans => throw new Exception('Payout gateway not implemented yet: '.$gateway->value),
+            PayoutGateway::Midtrans => throw new Exception('Payout gateway not implemented yet: '.$gateway->value, 501),
         };
     }
 

@@ -6,7 +6,6 @@ use App\Enums\ProjectSlug;
 use App\Http\Controllers\Controller;
 use App\Http\Helper\FormatHelper;
 use App\Http\Helper\LogHelper;
-use App\Http\Helper\RequestHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Interface\RedisServiceInterface;
 use App\Model\Response\Order\OrderResource;
@@ -143,9 +142,11 @@ class OrderController extends Controller
 
             $result = match ($project->getSlug()) {
                 ProjectSlug::DUITKU => $this->duitkuService->checkStatus($order),
+                ProjectSlug::MIDTRANS => $this->midtransService->checkStatus($order),
+                ProjectSlug::XENDIT => $this->xenditService->checkStatus($order),
                 ProjectSlug::STRIPE => $this->stripeService->checkStatus($order),
                 ProjectSlug::BANK_AGI => $this->bankAgiService->checkStatus($order),
-                default => throw new Exception('Undefined Project'),
+                default => throw new Exception("Status check is not supported for gateway: {$project->getSlug()->value}"),
             };
 
             return ResponseHelper::successResponse($result);
@@ -294,33 +295,7 @@ class OrderController extends Controller
     public function resendCallback(int|string $id): JsonResponse
     {
         try {
-            /** @var Order $order */
-            $order = $this->service->getOrderById($id);
-            if (! $order) {
-                return ResponseHelper::failedResponse('Order Not Found', 'Order Not Found', 404);
-            }
-            $status = $order->getStatus();
-            if (! $status?->isSuccess()) {
-                throw new Exception('Only successful orders can resend callback.');
-            }
-
-            $project = $order->project ?: $this->projectService->getByType($order->type);
-            if (! $project || ! $project->value || ! $project->callback) {
-                throw new Exception('Project callback configuration is incomplete.');
-            }
-
-            $referenceParts = explode('-', (string) $order->reference);
-            array_shift($referenceParts);
-
-            RequestHelper::sendCallback(
-                $project->value,
-                [
-                    'merchantOrderId' => implode('-', $referenceParts),
-                    'paymentCode' => $order->payment_method,
-                    'resultCode' => '00',
-                ],
-                $project->callback,
-            );
+            $order = $this->service->resendCallbackById($id);
 
             return ResponseHelper::successResponse(null, 'Callback resent for '.$order->reference.'.');
         } catch (Exception $ex) {

@@ -264,4 +264,37 @@ class OrderService
 
         return $order->refresh();
     }
+
+    public function resendCallbackById(int|string $id): Order
+    {
+        $order = $this->orders->findById($id, ['histories']);
+        if (! $order) {
+            throw new Exception('Order Not Found', 404);
+        }
+
+        $status = $order->getStatus();
+        if (! $status?->isSuccess()) {
+            throw new Exception('Only successful orders can resend callback.');
+        }
+
+        $project = $order->project ?: $this->projectService->getByType($order->type);
+        if (! $project || ! $project->value || ! $project->callback) {
+            throw new Exception('Project callback configuration is incomplete.');
+        }
+
+        $params = $this->extractCallbackParams($order);
+
+        $this->orderHistoryService->log(
+            $order,
+            $status,
+            'RESEND_CALLBACK_ADMIN',
+            'Merchant callback resent by admin',
+            ['updated_by' => auth('sanctum')->user()?->email ?? 'admin'],
+            $order->status
+        );
+
+        SendMerchantCallback::dispatch($project->value, $params, $project->callback);
+
+        return $order;
+    }
 }

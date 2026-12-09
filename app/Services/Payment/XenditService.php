@@ -2,7 +2,6 @@
 
 namespace App\Services\Payment;
 
-use App\Enums\NetworkType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentModeType;
 use App\Http\Helper\FormatHelper;
@@ -29,11 +28,18 @@ class XenditService
 
     private OrderHistoryService $orderHistoryService;
 
-    public function __construct()
-    {
-        $this->apiInstance = new InvoiceApi;
-        $this->paymentRepositoryService = new PaymentRepositoryService;
-        $this->orderHistoryService = new OrderHistoryService;
+    private NetworkService $networkService;
+
+    public function __construct(
+        ?InvoiceApi $apiInstance = null,
+        ?PaymentRepositoryService $paymentRepositoryService = null,
+        ?OrderHistoryService $orderHistoryService = null,
+        ?NetworkService $networkService = null,
+    ) {
+        $this->apiInstance = $apiInstance ?? new InvoiceApi;
+        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
+        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
+        $this->networkService = $networkService ?? new NetworkService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -246,6 +252,66 @@ class XenditService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function checkStatus(Order $order): array
+    {
+        $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
+        if (! $paymentRepo) {
+            throw new Exception('Xendit payment repository not found');
+        }
+
+        $config = $paymentRepo->getValue();
+        $secretKey = $config['xendit_secretkey'] ?? null;
+        if (! $secretKey) {
+            throw new Exception('Missing xendit_secretkey in repository configuration');
+        }
+
+        $headers = [
+            'Authorization' => 'Basic '.base64_encode($secretKey.':'),
+            'Accept' => 'application/json',
+        ];
+
+        $storedResponse = json_decode((string) ($order->getResponse() ?? '{}'), true) ?: [];
+        $invoiceId = $storedResponse['id'] ?? $storedResponse['data']['id'] ?? null;
+
+        if ($invoiceId) {
+            $rawResponse = $this->networkService->get("https://api.xendit.co/v2/invoices/{$invoiceId}", $headers);
+            $data = json_decode((string) $rawResponse, true);
+
+            if (! is_array($data)) {
+                throw new Exception('Xendit status inquiry returned an invalid response');
+            }
+
+            if (isset($data['error_code'])) {
+                throw new Exception('Xendit status inquiry failed: '.($data['message'] ?? $data['error_code']));
+            }
+
+            return $data;
+        }
+
+        $url = 'https://api.xendit.co/v2/invoices?'.http_build_query([
+            'external_id' => $order->reference,
+        ]);
+        $rawResponse = $this->networkService->get($url, $headers);
+        $invoices = json_decode((string) $rawResponse, true);
+
+        if (! is_array($invoices)) {
+            throw new Exception('Xendit status inquiry returned an invalid response');
+        }
+
+        if (isset($invoices['error_code'])) {
+            throw new Exception('Xendit status inquiry failed: '.($invoices['message'] ?? $invoices['error_code']));
+        }
+
+        if (isset($invoices[0]) && is_array($invoices[0])) {
+            return $invoices[0];
+        }
+
+        return $invoices;
+    }
+
+    /**
      * @param PaymentRepository $repository
      * @param array<string, mixed> $filters
      * @return array<string, mixed>
@@ -276,8 +342,7 @@ class XenditService
         $qs = http_build_query($queryParams);
         $url = 'https://api.xendit.co/v2/invoices' . ($qs ? '?' . $qs : '');
 
-        $network = new NetworkService($url, NetworkType::GET, $headers);
-        $responseBody = $network->sendAsync();
+        $responseBody = $this->networkService->get($url, $headers);
 
         $data = json_decode((string) $responseBody, true) ?: [];
         $invoices = is_array($data) ? $data : ($data['data'] ?? []);

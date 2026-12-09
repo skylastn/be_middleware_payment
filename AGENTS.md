@@ -2,7 +2,7 @@
 
 ## Project Architecture
 
-This is a **payment middleware/aggregation platform** (Laravel 13 + PHP 8.4) that normalizes payment gateway interactions (Duitku, Midtrans, Xendit, SPNPay, Stripe) behind a unified API. It uses a React 19 SPA backoffice, Docker deployment with FrankenPHP + Supervisor, and RabbitMQ/Redis queue.
+This is a **payment middleware/aggregation platform** (Laravel 13 + PHP 8.4) that normalizes payment gateway interactions (Duitku, Midtrans, Xendit, SPNPay, Stripe, Paprika, Bank AGI) and payouts (Stripe) behind a unified API. It uses a React 19 + TypeScript SPA backoffice, Docker deployment with FrankenPHP + Supervisor, and RabbitMQ/Redis queue.
 
 ### Layered Architecture
 
@@ -11,11 +11,11 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
                   |
                   +-- Helpers (ResponseHelper, LogHelper, FormatHelper, OrderIdGenerator)
                   |
-                  +-- Jobs (SendMerchantCallback, SendNotificationJob)
+                  +-- Jobs (SendMerchantCallback, SendPayoutCallback, SendNotificationJob, ProcessAgiCallbackJob)
 ```
 
-- **Controllers** (`app/Http/Controllers/Api/`): Thin. Instantiate services in constructor, call service methods, wrap in `DB::beginTransaction()`/`DB::commit()`/`DB::rollback()`, return via `ResponseHelper`.
-- **Services** (`app/Services/`): Business logic layer. Manual dependency instantiation (no DI container). `OrderService` acts as strategy router dispatching to gateway-specific services.
+- **Controllers** (`app/Http/Controllers/Api/`): Thin. Instantiate services in constructor, call service methods, wrap in `DB::beginTransaction()`/`DB::commit()`/`DB::rollback()`, return via `ResponseHelper`. `OrderController::store()` routes order creation by `ProjectSlug`.
+- **Services** (`app/Services/`): Business logic layer. Manual dependency instantiation (no DI container). `OrderService` manages order queries, summaries, and manual status/callback operations; `PayoutService` acts as strategy router for payouts; gateway-specific services handle provider integrations.
 - **Repositories** (`app/Repository/`): Data access layer. Extend `BaseRepository` with `modelClass()`. Domain-specific query methods.
 - **Models** (`app/Model/Entity/`): Domain entities. Use explicit getter/setter methods (Java-style), not Eloquent magic properties.
 - **Enums** (`app/Enums/`): Backed enums with `values()` static method and `fromName()` parser.
@@ -40,13 +40,13 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
 - Keep controllers thin. Business logic goes in Services.
 - Wrap write operations in `DB::beginTransaction()` / `DB::commit()` / `DB::rollback()`.
 - Use `ResponseHelper::successResponse()` and `ResponseHelper::failedResponse()` for all API responses.
-- Use inline `$request->validate()` for validation, not FormRequest classes (existing pattern).
+- Use inline `$request->validate()` or FormRequest classes in `app/Model/Request/` for validation (existing controllers use both).
 
 ### Services
 
 - Instantiate dependencies manually in `__construct()`. Do not use Laravel service container binding.
-- For payment gateway services, follow the implicit interface: `order()`, `callback()`, `checkStatus()`.
-- Use `OrderService` as the entry point for order creation — it routes to the correct gateway service based on `ProjectSlug`.
+- For payment gateway services, follow the implicit contract: order creation (`order()` or gateway-named method), `callback()`, `fetchHistory()`, and `checkStatus()` where supported (Duitku, Midtrans, Xendit, Stripe, Bank AGI).
+- Order creation is routed by `ProjectSlug` in `OrderController::store()` (and `ClientPaymentController::createPayment()`), while `OrderService` manages order queries, summaries, manual success, and callback resend. `PayoutService` routes payouts by `PayoutGateway`.
 
 ### Models
 
@@ -83,10 +83,11 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
 
 ### Frontend
 
-- Single-file React SPA in `resources/js/backoffice.jsx`.
-- Client-side routing via `window.history.pushState` (no React Router).
-- Auth via Sanctum token stored in `localStorage` as `backoffice_api_token`.
-- Resource-driven CRUD via `resourceDefinitions` object.
+- Feature-Driven Clean Architecture 4-tier React 19 + TypeScript SPA mounted from `resources/js/app.tsx` (`resources/js/src/features/{auth,dashboard,logs,queue,uat}` and `resources/js/src/shared/`).
+- Each feature separates `domain`, `infrastructure`, `application`, and `presentation` (`*_ui.tsx` + `*_logic.tsx`).
+- Client-side routing via `window.history.pushState` / `popstate` (no React Router).
+- Auth via Sanctum token stored in `localStorage` as `backoffice_api_token` (`resources/js/src/shared/utils/auth_utils.ts`).
+- Resource-driven CRUD via `resourceDefinitions` in `resources/js/src/features/dashboard/domain/constant/resource_definitions.ts`.
 - Build output goes to `public/build/` (excluded from Docker COPY, injected from frontend-builder stage).
 
 ## Docker Build Optimization Rules

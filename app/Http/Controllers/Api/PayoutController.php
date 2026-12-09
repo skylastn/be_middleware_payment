@@ -49,10 +49,14 @@ class PayoutController extends Controller
 
             return ResponseHelper::successResponse($result, 'Payout created successfully');
         } catch (Exception $ex) {
-            DB::rollback();
+            if (DB::transactionLevel() > 0) {
+                DB::rollback();
+            }
             LogHelper::sendErrorLog($ex);
 
-            return ResponseHelper::failedResponse($ex->getMessage());
+            $code = $ex->getCode() >= 400 && $ex->getCode() < 600 ? $ex->getCode() : 400;
+
+            return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), $code);
         }
     }
 }

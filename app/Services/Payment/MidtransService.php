@@ -2,7 +2,6 @@
 
 namespace App\Services\Payment;
 
-use App\Enums\NetworkType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentModeType;
 use App\Http\Helper\FormatHelper;
@@ -24,12 +23,19 @@ use Midtrans\Notification;
 class MidtransService
 {
     private PaymentRepositoryService $paymentRepositoryService;
+
     private OrderHistoryService $orderHistoryService;
 
-    public function __construct()
-    {
-        $this->paymentRepositoryService = new PaymentRepositoryService;
-        $this->orderHistoryService = new OrderHistoryService;
+    private NetworkService $networkService;
+
+    public function __construct(
+        ?PaymentRepositoryService $paymentRepositoryService = null,
+        ?OrderHistoryService $orderHistoryService = null,
+        ?NetworkService $networkService = null,
+    ) {
+        $this->paymentRepositoryService = $paymentRepositoryService ?? new PaymentRepositoryService;
+        $this->orderHistoryService = $orderHistoryService ?? new OrderHistoryService;
+        $this->networkService = $networkService ?? new NetworkService;
     }
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
@@ -245,6 +251,45 @@ class MidtransService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function checkStatus(Order $order): array
+    {
+        $mode = $order->getMode() ?? PaymentModeType::sandbox;
+        $paymentRepo = $this->getPaymentRepo($mode, $order->getPaymentRepositoryId());
+        if (! $paymentRepo) {
+            throw new Exception('Midtrans payment repository not found');
+        }
+
+        $config = $paymentRepo->getValue();
+        $serverKey = $config['midtrans_serverkey'] ?? null;
+        if (! $serverKey) {
+            throw new Exception('Missing midtrans_serverkey in repository configuration');
+        }
+
+        $isSandbox = $mode === PaymentModeType::sandbox || str_starts_with((string) $serverKey, 'SB-');
+        $baseUrl = $isSandbox ? 'https://api.sandbox.midtrans.com' : 'https://api.midtrans.com';
+
+        $headers = [
+            'Authorization' => 'Basic '.base64_encode($serverKey.':'),
+            'Accept' => 'application/json',
+        ];
+
+        $rawResponse = $this->networkService->get("{$baseUrl}/v2/{$order->reference}/status", $headers);
+        $data = json_decode((string) $rawResponse, true);
+
+        if (! is_array($data)) {
+            throw new Exception('Midtrans status inquiry returned an invalid response');
+        }
+
+        if (isset($data['status_code']) && (int) $data['status_code'] >= 400 && empty($data['transaction_status'])) {
+            throw new Exception('Midtrans status inquiry failed: '.($data['status_message'] ?? 'HTTP '.$data['status_code']));
+        }
+
+        return $data;
+    }
+
+    /**
      * @param PaymentRepository $repository
      * @param array<string, mixed> $filters
      * @return array<string, mixed>
@@ -274,8 +319,7 @@ class MidtransService
 
         $items = [];
         try {
-            $network = new NetworkService($url, NetworkType::GET, $headers);
-            $responseBody = $network->sendAsync();
+            $responseBody = $this->networkService->get($url, $headers);
             $data = json_decode((string) $responseBody, true) ?: [];
             $records = $data['records'] ?? $data['data'] ?? [];
             foreach ($records as $row) {

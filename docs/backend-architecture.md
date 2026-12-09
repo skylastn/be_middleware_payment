@@ -7,7 +7,7 @@ Arsitektur backend dirancang dengan pola **Decoupled Layered Architecture** yang
 ## 🏛️ Pola & Prinsip Utama
 
 1. **Explicit Dependency Instantiation (Manual DI)**: Dependensi diinstansiasi manual di `__construct()` service dan controller, menghindari overhead resolusi dynamic container di runtime Octane.
-2. **Gateway Strategy Router**: Semua transaksi pembayaran dan pencairan dinormalisasi melalui router sentral (`OrderService` & `PayoutService`) yang meneruskan ke adapter gateway terkait.
+2. **Gateway Strategy Router**: Transaksi pembayaran di-routing berdasarkan `ProjectSlug` di controller (`OrderController::store()` / `ClientPaymentController::createPayment()`) menuju adapter gateway terkait, sedangkan pencairan dinormalisasi melalui `PayoutService`.
 3. **Strict Transaction Boundary**: Setiap mutasi data di controller dibungkus dalam `DB::beginTransaction()`, `DB::commit()`, dan `DB::rollback()`.
 4. **Data Access Isolation**: Akses database murni diisolasi di Repository. Model/Entity tidak memuat query logic langsung.
 5. **Strict Entity Encapsulation**: Entity menggunakan method getter dan setter eksplisit (bukan dynamic magic property Eloquent).
@@ -84,8 +84,8 @@ Thin Controller yang hanya bertugas mengorkestrasi:
 
 ### 3. Service Layer (`app/Services/`)
 Pusat logika bisnis aplikasi:
-- **Strategy Router (`OrderService`, `PayoutService`)**: Menerima request umum, memilih gateway adapter yang tepat berdasarkan konfigurasi project atau parameter request.
-- **Gateway Adapters (`Payment/`)**: Mengimplementasikan kontrak alur transaksi gateway (`order()`, `callback()`, `checkStatus()`).
+- **Strategy Router & Orchestration (`OrderService`, `PayoutService`)**: `OrderController` me-routing pembuatan order ke adapter gateway sesuai `ProjectSlug`; `OrderService` menangani query, summary, manual success, dan resend callback; `PayoutService` memvalidasi dan me-routing pencairan dana berdasarkan `PayoutGateway`.
+- **Gateway Adapters (`Payment/`)**: Mengimplementasikan kontrak alur transaksi gateway (order creation, `callback()`, `fetchHistory()`, serta `checkStatus()` pada gateway yang mendukung).
 - **System Services (`System/`)**: Menangani autentikasi admin, kalkulasi ringkasan dashboard, dan utilitas caching Redis.
 - **Socket Services (`Socket/`)**: Mengirim event real-time melalui WebSocket.
 
