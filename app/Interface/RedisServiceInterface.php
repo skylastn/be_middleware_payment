@@ -14,6 +14,8 @@ interface RedisServiceInterface
 
     public function has(string $key): bool;
 
+    public function ttl(string $key): int;
+
     public function del(string ...$keys): int;
 
     public function delete(string ...$keys): int;

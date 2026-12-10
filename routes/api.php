@@ -140,11 +140,15 @@ Route::middleware('throttle:api')->group(function () {
         Route::get('/orders', 'listOrders');
     });
 
-    Route::middleware('auth:sanctum')->get('/user', fn(Request $request) => $request->user());
+    Route::middleware('auth:sanctum')->get('/user', fn (Request $request) => $request->user());
 
-    // Admin login API (Rate-limited to 10 attempts / min)
-    Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, 'throttle:10,1'])
-        ->post('/login', [AdminAuthController::class, 'login']);
+    // Admin OTP login (rate-limited: 10 OTP requests / min, 10 verify attempts / min)
+    Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class])
+        ->controller(AdminAuthController::class)
+        ->group(function (): void {
+            Route::post('/login/request-otp', 'requestOtp')->middleware('throttle:10,1');
+            Route::post('/login/verify-otp', 'verifyOtp')->middleware('throttle:10,1');
+        });
 
     // ---------------------------------------------------------------------
     // 5. Admin Backoffice API (Protected by Sanctum Token + Admin Role)

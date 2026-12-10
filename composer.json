@@ -2,29 +2,32 @@
     "name": "laravel/laravel",
     "type": "project",
     "description": "The Laravel Framework.",
-    "keywords": ["framework", "laravel"],
+    "keywords": [
+        "framework",
+        "laravel"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.4 || ^8.5",
-        "guzzlehttp/guzzle": "^7.10",
-        "laravel/framework": "^13.32",
-        "laravel/helpers": "^1.8.3",
-        "laravel/octane": "^2.19",
-        "laravel/sanctum": "^4.3",
-        "laravel/telescope": "^5.24",
-        "laravel/tinker": "^3.0",
+        "guzzlehttp/guzzle": "^8.6",
+        "laravel/framework": "^13.46",
+        "laravel/helpers": "^1.10",
+        "laravel/octane": "^2.27",
+        "laravel/sanctum": "^4.5",
+        "laravel/telescope": "^5.29",
+        "laravel/tinker": "^3.2",
         "opcodesio/log-viewer": "^3.24",
-        "predis/predis": "^3.4",
+        "predis/predis": "^3.8",
         "vladimir-yuldashev/laravel-queue-rabbitmq": "^15.0"
     },
     "require-dev": {
-        "fakerphp/faker": "^1.24.1",
+        "fakerphp/faker": "^1.24",
         "laravel/pint": "^1.32",
-        "laravel/sail": "^1.60",
-        "mockery/mockery": "^1.6.12",
+        "laravel/sail": "^1.72",
+        "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.9",
-        "phpunit/phpunit": "^12.0",
-        "spatie/laravel-ignition": "^2.12"
+        "phpunit/phpunit": "^13.5",
+        "spatie/laravel-ignition": "^2.13"
     },
     "autoload": {
         "psr-4": {

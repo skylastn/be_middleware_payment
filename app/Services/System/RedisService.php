@@ -57,6 +57,11 @@ class RedisService implements RedisServiceInterface
         return (bool) $this->getClient()->exists($key);
     }
 
+    public function ttl(string $key): int
+    {
+        return (int) $this->getClient()->ttl($key);
+    }
+
     public function del(string ...$keys): int
     {
         if (empty($keys)) {

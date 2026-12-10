@@ -3,7 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ${APP_NAME:-middleware-payment}:${APP_ENV:-prod}
+    # Image tags must be lowercase, so APP_NAME (often "Laravel") is not used here.
+    # Override with APP_DOCKER_IMAGE when you need a specific registry tag.
+    image: ${APP_DOCKER_IMAGE:-middleware-payment:${APP_ENV:-prod}}
     container_name: ${APP_NAME}-${APP_ENV}
     # Laravel Octane (web server) + queue worker run in the *same* container.
     # We use supervisord (already installed) to manage both as independent, auto-restarting

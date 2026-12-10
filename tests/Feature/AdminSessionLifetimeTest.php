@@ -3,8 +3,12 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Interface\RedisServiceInterface;
+use App\Mail\AdminOtpMail;
 use App\Model\Entity\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class AdminSessionLifetimeTest extends TestCase
@@ -14,6 +18,8 @@ class AdminSessionLifetimeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Mail::fake();
 
         $this->admin = User::firstOrCreate(
             ['email' => 'session_ttl_test@example.com'],
@@ -28,15 +34,13 @@ class AdminSessionLifetimeTest extends TestCase
     protected function tearDown(): void
     {
         $this->admin->tokens()->delete();
+        app(RedisServiceInterface::class)->del('admin_otp:admin_login:'.$this->admin->email);
         parent::tearDown();
     }
 
     public function test_login_issues_token_with_expiry(): void
     {
-        $response = $this->postJson('/api/login', [
-            'email' => 'session_ttl_test@example.com',
-            'password' => 'password',
-        ])->assertOk();
+        $response = $this->loginWithOtp()->assertOk();
 
         $this->assertNotNull($response->json('expires_at'));
 
@@ -59,16 +63,76 @@ class AdminSessionLifetimeTest extends TestCase
     {
         $old = $this->admin->createToken('backoffice', ['*'], now()->addDay())->plainTextToken;
 
-        $this->postJson('/api/login', [
-            'email' => 'session_ttl_test@example.com',
-            'password' => 'password',
-        ])->assertOk();
+        $this->loginWithOtp()->assertOk();
 
         $this->withHeader('Authorization', 'Bearer '.$old)
             ->getJson('/api/admin/me')
             ->assertUnauthorized();
 
         $this->assertSame(1, $this->admin->tokens()->where('name', 'backoffice')->count());
+    }
+
+    public function test_otp_cannot_be_reused_after_login(): void
+    {
+        $code = $this->requestOtpCode();
+
+        $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => $code])->assertOk();
+
+        $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => $code])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code');
+    }
+
+    public function test_wrong_otp_is_rejected(): void
+    {
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
+
+        $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => '000000'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code');
+    }
+
+    public function test_expired_otp_is_rejected(): void
+    {
+        $code = $this->requestOtpCode();
+
+        app(RedisServiceInterface::class)->del('admin_otp:admin_login:'.$this->admin->email);
+
+        $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => $code])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code');
+    }
+
+    public function test_otp_is_locked_after_max_attempts(): void
+    {
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => '000000'])
+                ->assertStatus(422);
+        }
+
+        $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => '000000'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.code.0', 'Too many attempts. Request a new code.');
+
+        $this->assertNull(app(RedisServiceInterface::class)->get('admin_otp:admin_login:'.$this->admin->email));
+    }
+
+    public function test_otp_is_not_issued_for_unknown_or_non_admin_email(): void
+    {
+        $this->postJson('/api/login/request-otp', ['email' => 'nobody@example.com'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+    }
+
+    public function test_otp_resend_cooldown_is_enforced(): void
+    {
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
+
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
     }
 
     public function test_logout_revokes_current_token(): void
@@ -81,5 +145,22 @@ class AdminSessionLifetimeTest extends TestCase
 
         // Asserted on storage: the guard caches the resolved user for the rest of the test process.
         $this->assertSame(0, $this->admin->tokens()->where('name', 'backoffice')->count());
+    }
+
+    private function requestOtpCode(): string
+    {
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
+
+        $mail = Mail::sent(AdminOtpMail::class)->last();
+        $this->assertNotNull($mail);
+
+        return $mail->code;
+    }
+
+    private function loginWithOtp(): TestResponse
+    {
+        $code = $this->requestOtpCode();
+
+        return $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => $code]);
     }
 }

@@ -3,23 +3,24 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Interface\RedisServiceInterface;
+use App\Mail\AdminOtpMail;
 use App\Model\Entity\Order;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\Project;
 use App\Model\Entity\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
-use Laravel\Sanctum\Sanctum;
 // use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
     /**
      * A basic test example.
-     *
-     * @return void
      */
     public function test_root_redirects_to_dashboard(): void
     {
@@ -36,8 +37,10 @@ class ExampleTest extends TestCase
         $response->assertSee('backoffice-root');
     }
 
-    public function test_admin_can_login_with_api_token(): void
+    public function test_admin_can_request_and_verify_login_otp(): void
     {
+        Mail::fake();
+
         $email = 'token-admin-'.uniqid().'@example.com';
         $admin = User::query()->create([
             'name' => 'Token Admin',
@@ -47,14 +50,20 @@ class ExampleTest extends TestCase
         ]);
 
         try {
-            $this->postJson('/api/login', [
-                'email' => $email,
-                'password' => 'password',
-            ])
+            $this->postJson('/api/login/request-otp', ['email' => $email])
                 ->assertStatus(200)
-                ->assertJsonStructure(['token', 'user' => ['name', 'email']]);
+                ->assertJsonStructure(['message', 'email', 'expires_at', 'ttl_minutes']);
+
+            Mail::assertSent(AdminOtpMail::class);
+
+            $code = $this->latestOtpCode();
+
+            $this->postJson('/api/login/verify-otp', ['email' => $email, 'code' => $code])
+                ->assertStatus(200)
+                ->assertJsonStructure(['token', 'user' => ['name', 'email'], 'expires_at']);
         } finally {
             $admin->tokens()->delete();
+            app(RedisServiceInterface::class)->del('admin_otp:admin_login:'.$email);
             $admin->delete();
         }
     }
@@ -194,11 +203,11 @@ class ExampleTest extends TestCase
             Sanctum::actingAs($admin);
 
             $this->postJson('/api/admin/projects/create', [
-                    'name' => 'Generated Credential Test',
-                    'type' => $type,
-                    'slug' => 'duitku',
-                    'callback' => 'https://example.com/callback',
-                ])
+                'name' => 'Generated Credential Test',
+                'type' => $type,
+                'slug' => 'duitku',
+                'callback' => 'https://example.com/callback',
+            ])
                 ->assertStatus(200);
 
             $project = Project::query()->where('type', $type)->firstOrFail();
@@ -291,14 +300,14 @@ class ExampleTest extends TestCase
                 ->assertSee('originaltokenvalue');
 
             $this->putJson('/api/admin/projects/'.$projectId, [
-                    'name' => 'Credential Lock Test Updated',
-                    'type' => $project->type,
-                    'slug' => 'xendit',
-                    'callback' => 'https://example.com/updated-callback',
-                    'key' => 'changedkey',
-                    'secure' => 'changedsecure',
-                    'value' => 'changedvalue',
-                ])
+                'name' => 'Credential Lock Test Updated',
+                'type' => $project->type,
+                'slug' => 'xendit',
+                'callback' => 'https://example.com/updated-callback',
+                'key' => 'changedkey',
+                'secure' => 'changedsecure',
+                'value' => 'changedvalue',
+            ])
                 ->assertStatus(200);
 
             $project->refresh();
@@ -387,5 +396,16 @@ class ExampleTest extends TestCase
     {
         $this->getJson('/api/admin/orders')
             ->assertStatus(401);
+    }
+
+    /**
+     * The OTP code is only stored hashed, so read it from the sent mail payload.
+     */
+    private function latestOtpCode(): string
+    {
+        $mail = Mail::sent(AdminOtpMail::class)->last();
+        $this->assertNotNull($mail);
+
+        return $mail->code;
     }
 }

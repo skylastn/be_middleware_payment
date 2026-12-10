@@ -12,7 +12,21 @@ export interface LoginPageProps {
 }
 
 export function LoginPage({ onLogin, theme, onToggleTheme }: LoginPageProps): React.JSX.Element {
-    const { email, setEmail, password, setPassword, error, loading, handleLogin } = useLoginLogic({ onLogin });
+    const {
+        step,
+        email,
+        setEmail,
+        code,
+        setCode,
+        expiresAt,
+        devCode,
+        error,
+        info,
+        loading,
+        handleRequestOtp,
+        handleVerifyOtp,
+        handleChangeEmail,
+    } = useLoginLogic({ onLogin });
 
     return (
         <div className="login-page">
@@ -20,7 +34,7 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: LoginPageProps): Re
                 <div className="panel">
                     <PanelHeader
                         title="Backoffice Authentication"
-                        kicker="Sign in with your administrator account"
+                        kicker={step === 'email' ? 'Sign in with a one-time code sent to your email' : 'Enter the 6-digit code we emailed you'}
                         aside={
                             <button
                                 type="button"
@@ -33,35 +47,59 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: LoginPageProps): Re
                             </button>
                         }
                     />
-                    <form className="form-body" onSubmit={handleLogin}>
-                        <label className="field">
-                            <span className="label">Email Address</span>
-                            <input
-                                className="input"
-                                type="email"
-                                value={email}
-                                autoFocus
-                                required
-                                placeholder="admin@example.com"
-                                onChange={(event) => setEmail(event.target.value)}
-                            />
-                        </label>
-                        <label className="field">
-                            <span className="label">Password</span>
-                            <input
-                                className="input"
-                                type="password"
-                                value={password}
-                                required
-                                placeholder="••••••••"
-                                onChange={(event) => setPassword(event.target.value)}
-                            />
-                        </label>
-                        {error && <div className="alert">{error}</div>}
-                        <button className="button primary" type="submit" disabled={loading}>
-                            {loading ? 'Authenticating...' : 'Sign In'}
-                        </button>
-                    </form>
+                    {step === 'email' ? (
+                        <form className="form-body" onSubmit={handleRequestOtp}>
+                            <label className="field">
+                                <span className="label">Email Address</span>
+                                <input
+                                    className="input"
+                                    type="email"
+                                    value={email}
+                                    autoFocus
+                                    required
+                                    placeholder="admin@example.com"
+                                    onChange={(event) => setEmail(event.target.value)}
+                                />
+                            </label>
+                            {error && <div className="alert">{error}</div>}
+                            <button className="button primary" type="submit" disabled={loading}>
+                                {loading ? 'Sending code...' : 'Send Login Code'}
+                            </button>
+                        </form>
+                    ) : (
+                        <form className="form-body" onSubmit={handleVerifyOtp}>
+                            <label className="field">
+                                <span className="label">Email Address</span>
+                                <input className="input" type="email" value={email} disabled />
+                            </label>
+                            <label className="field">
+                                <span className="label">6-digit Code</span>
+                                <input
+                                    className="input"
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    pattern="[0-9]{6}"
+                                    maxLength={6}
+                                    value={code}
+                                    autoFocus
+                                    required
+                                    placeholder="123456"
+                                    onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                                />
+                            </label>
+                            {info && !error && <div className="subtitle">{info}</div>}
+                            {devCode && <div className="subtitle">Dev code: <strong>{devCode}</strong></div>}
+                            {expiresAt && <div className="subtitle">Code expires at {new Date(expiresAt).toLocaleTimeString()}</div>}
+                            {error && <div className="alert">{error}</div>}
+                            <button className="button primary" type="submit" disabled={loading || code.length !== 6}>
+                                {loading ? 'Verifying...' : 'Verify & Sign In'}
+                            </button>
+                            <button className="button" type="button" onClick={handleChangeEmail} disabled={loading}>
+                                Use a different email
+                            </button>
+                        </form>
+                    )}
                 </div>
             </div>
         </div>

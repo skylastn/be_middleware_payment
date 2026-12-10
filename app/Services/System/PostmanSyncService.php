@@ -117,7 +117,7 @@ class PostmanSyncService
             'name' => '1. Auth & Admin',
             'item' => [
                 [
-                    'name' => 'Admin Login',
+                    'name' => 'Admin Login - Request OTP',
                     'request' => [
                         'method' => 'POST',
                         'header' => [
@@ -126,9 +126,24 @@ class PostmanSyncService
                         ],
                         'body' => [
                             'mode' => 'raw',
-                            'raw' => json_encode(['email' => 'admin@example.com', 'password' => 'password'], JSON_PRETTY_PRINT),
+                            'raw' => json_encode(['email' => 'admin@example.com'], JSON_PRETTY_PRINT),
                         ],
-                        'url' => ['raw' => '{{base_url}}/api/login', 'host' => ['{{base_url}}'], 'path' => ['api', 'login']],
+                        'url' => ['raw' => '{{base_url}}/api/login/request-otp', 'host' => ['{{base_url}}'], 'path' => ['api', 'login', 'request-otp']],
+                    ],
+                ],
+                [
+                    'name' => 'Admin Login - Verify OTP',
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => [
+                            ['key' => 'Content-Type', 'value' => 'application/json'],
+                            ['key' => 'Accept', 'value' => 'application/json'],
+                        ],
+                        'body' => [
+                            'mode' => 'raw',
+                            'raw' => json_encode(['email' => 'admin@example.com', 'code' => '123456'], JSON_PRETTY_PRINT),
+                        ],
+                        'url' => ['raw' => '{{base_url}}/api/login/verify-otp', 'host' => ['{{base_url}}'], 'path' => ['api', 'login', 'verify-otp']],
                     ],
                 ],
                 [
