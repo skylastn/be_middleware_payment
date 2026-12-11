@@ -31,3 +31,5 @@ storage/framework
 .phpunit.cache
 postman/BankAGI_UAT_README.md
 postman/BankAGI_UAT_README_EN.md
+
+/database/testing.sqlite

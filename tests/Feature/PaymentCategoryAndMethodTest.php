@@ -9,6 +9,7 @@ use App\Model\Entity\PaymentMethod;
 use App\Model\Entity\User;
 use App\Services\Payment\PaymentService;
 use Database\Seeders\PaymentCategorySeeder;
+use Database\Seeders\PaymentGatewaySeeder;
 use Database\Seeders\PaymentMethodSeeder;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
@@ -21,6 +22,8 @@ class PaymentCategoryAndMethodTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->seed(PaymentGatewaySeeder::class);
 
         $this->admin = User::create([
             'name' => 'Admin Seeder Test',

@@ -27,7 +27,10 @@ class AdminAuthService
     }
 
     /**
-     * Issue a one-time login code for an admin account and queue the email.
+     * Issue a one-time login code for a backoffice account and queue the email.
+     *
+     * Admins have full access; other users get the permissions of their
+     * access sub-role (or nothing when no sub-role is assigned).
      */
     public function requestLoginOtp(string $email): array
     {
@@ -35,9 +38,9 @@ class AdminAuthService
         $purpose = OtpPurpose::ADMIN_LOGIN;
 
         $user = $this->userRepository->findByEmail($email);
-        if (! $user || ! $user->isAdmin()) {
+        if (! $user || ! $user->canAccessBackoffice()) {
             throw ValidationException::withMessages([
-                'email' => ['This email is not registered as an administrator.'],
+                'email' => ['This email is not registered for backoffice access.'],
             ]);
         }
 
@@ -105,11 +108,11 @@ class AdminAuthService
         }
 
         $user = $this->userRepository->findByEmail($email);
-        if (! $user || ! $user->isAdmin()) {
+        if (! $user || ! $user->canAccessBackoffice()) {
             $this->otpRepository->consume($email, $purpose);
 
             throw ValidationException::withMessages([
-                'email' => ['This email is not registered as an administrator.'],
+                'email' => ['This email is not registered for backoffice access.'],
             ]);
         }
 

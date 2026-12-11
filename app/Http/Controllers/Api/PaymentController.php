@@ -24,6 +24,7 @@ use App\Services\Payment\PaymentService;
 use App\Services\Payment\SPNPayService;
 use App\Services\Payment\StripeService;
 use App\Services\Payment\XenditService;
+use App\Services\System\AccessService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,8 @@ class PaymentController extends Controller
 
     private BankAgiService $bankAgiService;
 
+    private AccessService $accessService;
+
     public function __construct(
         PaymentService $paymentService,
         OrderService $orderService,
@@ -60,6 +63,7 @@ class PaymentController extends Controller
         StripeService $stripeService,
         PaprikaService $paprikaService,
         BankAgiService $bankAgiService,
+        AccessService $accessService,
     ) {
         $this->paymentService = $paymentService;
         $this->orderService = $orderService;
@@ -70,6 +74,7 @@ class PaymentController extends Controller
         $this->stripeService = $stripeService;
         $this->paprikaService = $paprikaService;
         $this->bankAgiService = $bankAgiService;
+        $this->accessService = $accessService;
     }
 
     public function getPaymentCategory(Request $request): JsonResponse
@@ -138,7 +143,10 @@ class PaymentController extends Controller
 
     public function getPaymentRepository(Request $request): JsonResponse
     {
-        $repositories = $this->paymentService->getPaginatedPaymentRepository($request);
+        $repositories = $this->paymentService->getPaginatedPaymentRepository(
+            $request,
+            $this->accessService->allowedRepositoryIds($request->user())
+        );
         $repositories->setCollection($repositories->getCollection()->map(fn ($repository) => new PaymentRepositoryResource($repository, true)));
 
         return ResponseHelper::formatPagination($repositories);
@@ -366,7 +374,7 @@ class PaymentController extends Controller
     public function showPaymentRepository(int|string $id): JsonResponse
     {
         $repository = $this->paymentService->getPaymentRepositoryById($id);
-        if (! $repository) {
+        if (! $repository || ! $this->accessService->canAccessRepository(request()->user(), (string) $repository->getAttribute('id'))) {
             return ResponseHelper::failedResponse('Payment Repository Not Found', 'Not Found', 404);
         }
 
@@ -379,7 +387,7 @@ class PaymentController extends Controller
             DB::beginTransaction();
 
             $repository = $this->paymentService->getPaymentRepositoryById($id);
-            if (! $repository) {
+            if (! $repository || ! $this->accessService->canAccessRepository($request->user(), (string) $repository->getAttribute('id'))) {
                 return ResponseHelper::failedResponse('Payment Repository Not Found', 'Not Found', 404);
             }
 
@@ -444,6 +452,10 @@ class PaymentController extends Controller
     public function updatePaymentRepository(CreatePaymentRepositoryRequest $request, int|string $id): JsonResponse
     {
         try {
+            if (! $this->accessService->canAccessRepository($request->user(), (string) $id)) {
+                throw new Exception('Payment Repository Not Found', 404);
+            }
+
             DB::beginTransaction();
             $repository = $this->paymentService->updatePaymentRepository($id, $this->paymentRepositoryPayload($request));
             DB::commit();

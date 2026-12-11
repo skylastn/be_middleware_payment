@@ -56,6 +56,10 @@ class AdminAuthController extends Controller
     {
         $user = $request->user();
 
+        if ($user !== null) {
+            $user->loadMissing('accessRole.permissions.targets');
+        }
+
         return response()->json([
             'user' => $user ? new UserResource($user) : null,
         ]);

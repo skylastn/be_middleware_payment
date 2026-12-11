@@ -329,13 +329,13 @@ class PaymentService
         return $this->paymentGateways->delete($gateway);
     }
 
-    public function getPaginatedPaymentRepository(Request $request): LengthAwarePaginator
+    public function getPaginatedPaymentRepository(Request $request, ?array $allowedIds = null): LengthAwarePaginator
     {
         $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
         $search = $request->query('search');
         $mode = $request->query('mode');
 
-        return $this->paymentRepositories->latestPaginated($perPage, $search, $mode);
+        return $this->paymentRepositories->latestPaginated($perPage, $search, $mode, $allowedIds);
     }
 
     public function getPaymentRepositoryById(int|string $id): ?PaymentRepository

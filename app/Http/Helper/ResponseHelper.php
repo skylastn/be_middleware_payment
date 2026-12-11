@@ -73,13 +73,13 @@ class ResponseHelper
     public static function formatPagination(LengthAwarePaginator $result): JsonResponse
     {
         $response = [
-            'status'        => true,
-            'code'          => 200,
-            'message'       => "Success",
-            'total'         => $result->total(),
-            'perPage'       => $result->perPage(),
-            'currentPage'   => $result->currentPage(),
-            'data'          => $result->items(),
+            'status' => true,
+            'code' => 200,
+            'message' => 'Success',
+            'total' => $result->total(),
+            'perPage' => $result->perPage(),
+            'currentPage' => $result->currentPage(),
+            'data' => $result->items(),
         ];
 
         return response()->json($response, 200);
@@ -88,35 +88,38 @@ class ResponseHelper
     public static function successResponse(mixed $data, string $msg = 'Success', int $code = 200): JsonResponse
     {
         $response = [
-            'status'        => true,
-            'code'          => $code,
-            'message'       => $msg,
-            'data'          => $data,
+            'status' => true,
+            'code' => $code,
+            'message' => $msg,
+            'data' => $data,
         ];
+
         return response()->json($response, 200);
     }
 
     public static function failedResponse(mixed $data, string $msg = 'Failed', int $code = 400, int $line = 0, string $filePath = ''): JsonResponse
     {
         $response = [
-            'status'        => false,
-            'code'          => $code,
-            'message'       => $msg,
-            'line'          => $line,
-            'file'          => $filePath,
-            'data'          => $data,
+            'status' => false,
+            'code' => $code,
+            'message' => $msg,
+            'line' => $line,
+            'file' => $filePath,
+            'data' => $data,
         ];
+
         return response()->json($response, 400);
     }
 
     public static function unauthorizedResponse(mixed $data, string $msg = 'Unauthorized', int $code = 401): JsonResponse
     {
         $response = [
-            'status'        => false,
-            'code'          => $code,
-            'message'       => $msg,
-            'data'          => $data,
+            'status' => false,
+            'code' => $code,
+            'message' => $msg,
+            'data' => $data,
         ];
+
         return response()->json($response, $code);
     }
 

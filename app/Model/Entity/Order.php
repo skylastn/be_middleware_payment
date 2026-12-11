@@ -107,9 +107,9 @@ class Order extends Model
         $this->id = $id;
     }
 
-    public function getPaymentRepositoryId(): string
+    public function getPaymentRepositoryId(): ?string
     {
-        return $this->payment_repository_id;
+        return $this->payment_repository_id !== null ? (string) $this->payment_repository_id : null;
     }
 
     public function setPaymentRepositoryId(?string $value): void

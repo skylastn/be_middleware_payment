@@ -193,12 +193,22 @@ return new class extends Migration
 
             // Fallback: match by direct key if type is still matching any category key
             if ($hasType) {
-                DB::statement("
-                    UPDATE payment_methods pm
-                    JOIN payment_categories pc ON pc.key = pm.type
-                    SET pm.category_id = pc.id
-                    WHERE pm.category_id IS NULL
-                ");
+                $this->joinUpdate(
+                    'UPDATE payment_methods pm
+                     JOIN payment_categories pc ON pc.key = pm.type
+                     SET pm.category_id = pc.id
+                     WHERE pm.category_id IS NULL',
+                    'UPDATE payment_methods
+                     SET category_id = (
+                         SELECT pc.id FROM payment_categories pc
+                         WHERE pc.key = payment_methods.type
+                     )
+                     WHERE category_id IS NULL
+                       AND EXISTS (
+                         SELECT 1 FROM payment_categories pc
+                         WHERE pc.key = payment_methods.type
+                     )'
+                );
             }
         }
 
@@ -222,12 +232,22 @@ return new class extends Migration
         }
 
         if (Schema::hasTable('payment_categories') && Schema::hasColumn('payment_methods', 'category_id')) {
-            DB::statement("
-                UPDATE payment_methods pm
-                JOIN payment_categories pc ON pc.id = pm.category_id
-                SET pm.type = pc.key
-                WHERE pm.type IS NULL
-            ");
+            $this->joinUpdate(
+                'UPDATE payment_methods pm
+                 JOIN payment_categories pc ON pc.id = pm.category_id
+                 SET pm.type = pc.key
+                 WHERE pm.type IS NULL',
+                'UPDATE payment_methods
+                 SET type = (
+                     SELECT pc.key FROM payment_categories pc
+                     WHERE pc.id = payment_methods.category_id
+                 )
+                 WHERE type IS NULL
+                   AND EXISTS (
+                     SELECT 1 FROM payment_categories pc
+                     WHERE pc.id = payment_methods.category_id
+                   )'
+            );
         }
 
         if (Schema::hasColumn('payment_methods', 'category_id')) {
@@ -235,5 +255,10 @@ return new class extends Migration
                 $table->dropColumn('category_id');
             });
         }
+    }
+
+    private function joinUpdate(string $mysql, string $portable): void
+    {
+        DB::statement(DB::getDriverName() === 'mysql' ? $mysql : $portable);
     }
 };

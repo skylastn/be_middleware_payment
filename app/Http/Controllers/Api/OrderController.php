@@ -18,6 +18,7 @@ use App\Services\Payment\PaprikaService;
 use App\Services\Payment\SPNPayService;
 use App\Services\Payment\StripeService;
 use App\Services\Payment\XenditService;
+use App\Services\System\AccessService;
 use App\Services\System\ProjectService;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -47,6 +48,8 @@ class OrderController extends Controller
 
     private RedisServiceInterface $redisService;
 
+    private AccessService $accessService;
+
     public function __construct(
         OrderService $service,
         ProjectService $projectService,
@@ -58,6 +61,7 @@ class OrderController extends Controller
         PaprikaService $paprikaService,
         RedisServiceInterface $redisService,
         BankAgiService $bankAgiService,
+        AccessService $accessService,
     ) {
         $this->service = $service;
         $this->projectService = $projectService;
@@ -69,12 +73,16 @@ class OrderController extends Controller
         $this->paprikaService = $paprikaService;
         $this->redisService = $redisService;
         $this->bankAgiService = $bankAgiService;
+        $this->accessService = $accessService;
     }
 
     public function index(Request $request): JsonResponse
     {
         try {
-            $orders = $this->service->getListOrder($request);
+            $orders = $this->service->getListOrder(
+                $request,
+                $this->accessService->allowedOrderRepositoryIds($request->user())
+            );
             $orders->setCollection($orders->getCollection()->map(fn ($order) => new OrderResource($order)));
 
             return ResponseHelper::formatPagination($orders);
@@ -91,7 +99,10 @@ class OrderController extends Controller
     public function summary(Request $request): JsonResponse
     {
         try {
-            return ResponseHelper::successResponse($this->service->getSummaryOrder($request));
+            return ResponseHelper::successResponse($this->service->getSummaryOrder(
+                $request,
+                $this->accessService->allowedOrderRepositoryIds($request->user())
+            ));
         } catch (Exception $ex) {
             $error['line'] = $ex->getLine();
             $error['message'] = $ex->getMessage();
@@ -126,6 +137,11 @@ class OrderController extends Controller
     {
         $order = $this->service->getOrderById($id);
         if (! $order) {
+            return ResponseHelper::failedResponse('Order Not Found', 'Order Not Found', 404);
+        }
+
+        $repositoryId = (string) $order->getPaymentRepositoryId();
+        if ($repositoryId !== '' && ! $this->accessService->canAccessOrderRepository(request()->user(), $repositoryId)) {
             return ResponseHelper::failedResponse('Order Not Found', 'Order Not Found', 404);
         }
 
@@ -257,6 +273,7 @@ class OrderController extends Controller
     public function setSuccessAdmin(int|string $id): JsonResponse
     {
         try {
+            $this->assertOrderAccess($id);
             DB::beginTransaction();
             $updatedOrder = $this->service->setSuccessById($id);
             DB::commit();
@@ -274,9 +291,23 @@ class OrderController extends Controller
         }
     }
 
+    private function assertOrderAccess(int|string $id): void
+    {
+        $order = $this->service->getOrderById($id);
+        if (! $order) {
+            throw new Exception('Order Not Found', 404);
+        }
+
+        $repositoryId = (string) $order->getPaymentRepositoryId();
+        if ($repositoryId !== '' && ! $this->accessService->canAccessOrderRepository(request()->user(), $repositoryId)) {
+            throw new Exception('Order Not Found', 404);
+        }
+    }
+
     public function destroy(int|string $id): JsonResponse
     {
         try {
+            $this->assertOrderAccess($id);
             DB::beginTransaction();
             $this->service->deleteOrder($id);
             DB::commit();
@@ -297,6 +328,7 @@ class OrderController extends Controller
     public function resendCallback(int|string $id): JsonResponse
     {
         try {
+            $this->assertOrderAccess($id);
             $order = $this->service->resendCallbackById($id);
 
             return ResponseHelper::successResponse(null, 'Callback resent for '.$order->reference.'.');

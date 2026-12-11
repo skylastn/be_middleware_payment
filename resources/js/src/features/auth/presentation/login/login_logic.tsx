@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { User } from '@/features/auth/domain/model/response/user_response';
 import { authService } from '@/features/auth/application/auth_service';
-import { navigate } from '@/shared/utils/format_utils';
 
 export interface UseLoginLogicProps {
     onLogin: (user: User) => void;
@@ -45,8 +44,8 @@ export function useLoginLogic({ onLogin }: UseLoginLogicProps) {
 
         try {
             const data = await authService.verifyOtp({ email, code });
+            // onLogin owns the redirect: it picks the first page this account may open.
             onLogin(data.user);
-            navigate('/dashboard');
         } catch (exception: any) {
             setError(exception.message || 'Invalid code.');
         } finally {

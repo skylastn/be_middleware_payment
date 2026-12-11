@@ -71,7 +71,7 @@ class OrderService
         return $this->orders->findOneByValue($value);
     }
 
-    public function getListOrder(Request $request): LengthAwarePaginator
+    public function getListOrder(Request $request, ?array $allowedRepositoryIds = null): LengthAwarePaginator
     {
         $filters = $this->resolveFilters($request);
 
@@ -87,14 +87,15 @@ class OrderService
             $filters['email'],
             $filters['hour'],
             $filters['startTime'],
-            $filters['endTime']
+            $filters['endTime'],
+            $allowedRepositoryIds
         );
     }
 
     /**
      * @return array{total_orders: int, total_amount: float, average_amount: float, status_breakdown: array<string, array{count: int, amount: float}>}
      */
-    public function getSummaryOrder(Request $request): array
+    public function getSummaryOrder(Request $request, ?array $allowedRepositoryIds = null): array
     {
         $filters = $this->resolveFilters($request);
 
@@ -109,7 +110,8 @@ class OrderService
             $filters['email'],
             $filters['hour'],
             $filters['startTime'],
-            $filters['endTime']
+            $filters['endTime'],
+            $allowedRepositoryIds
         );
     }
 
@@ -119,15 +121,16 @@ class OrderService
     private function resolveFilters(Request $request): array
     {
         $hour = $request->query('hour') ?? $request->query('jam');
+        $user = auth('sanctum')->user();
 
         return [
             'perPage' => (int) ($request->query('per_page', $request->query('perPage', 10))),
             'search' => $request->query('search'),
             'mode' => $request->query('mode'),
             'status' => $request->query('status'),
-            'type' => auth('sanctum')->user()?->isAdmin()
+            'type' => $user?->isAdmin()
                 ? $request->query('type')
-                : $this->projectService->checkKey()->type,
+                : ($user !== null ? null : $this->projectService->checkKey()->type),
             'startDate' => $request->query('start_date') ?: $request->query('startDate'),
             'endDate' => $request->query('end_date') ?: $request->query('endDate'),
             'paymentRepositoryId' => $request->query('payment_repository_id') ?: $request->query('paymentRepositoryId'),

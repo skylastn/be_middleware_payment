@@ -1,11 +1,14 @@
-export type ResourceKey =
-    | 'orders'
-    | 'projects'
-    | 'payment-gateways'
-    | 'payment-repositories'
-    | 'payment-methods'
-    | 'payment-categories'
-    | 'settings';
+export enum ResourceKey {
+    ORDERS = 'orders',
+    PROJECTS = 'projects',
+    PAYMENT_GATEWAYS = 'payment-gateways',
+    PAYMENT_REPOSITORIES = 'payment-repositories',
+    PAYMENT_METHODS = 'payment-methods',
+    PAYMENT_CATEGORIES = 'payment-categories',
+    SETTINGS = 'settings',
+    USERS = 'users',
+    ACCESS_ROLES = 'access-roles',
+}
 
 export type FieldType = 'text' | 'select' | 'textarea' | 'json' | 'boolean';
 

@@ -20,9 +20,12 @@ export class AuthRemoteDataSource {
         });
     }
 
-    async getMe(): Promise<User> {
-        const res = await apiClient<any>('/api/admin/me');
-        return res?.data ?? res;
+    /**
+     * @param probe when true a 401 does not redirect, so a switch can roll back cleanly.
+     */
+    async getMe(probe = false): Promise<User> {
+        const res = await apiClient<{ user: User }>('/api/admin/me', { skipAuthRedirect: probe });
+        return res?.user;
     }
 
     async logout(): Promise<void> {

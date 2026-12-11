@@ -9,6 +9,8 @@ use Tests\TestCase;
 
 abstract class PaymentTestCase extends TestCase
 {
+    protected bool $usesSharedTestDatabase = false;
+
     public function createApplication(): Application
     {
         $app = parent::createApplication();
@@ -27,6 +29,7 @@ abstract class PaymentTestCase extends TestCase
 
         foreach ([
             '2014_10_12_000000_create_users_table.php',
+            '2019_12_14_000001_create_personal_access_tokens_table.php',
             '2026_06_01_000001_add_role_to_users_table.php',
             '2022_09_02_195636_create_projects_table.php',
             '2022_09_03_053052_create_orders_table.php',
@@ -42,6 +45,10 @@ abstract class PaymentTestCase extends TestCase
             '2026_09_10_000001_add_name_to_orders_table.php',
             '2026_09_18_000002_add_expired_at_to_orders_table.php',
             '2026_09_30_000001_add_gateway_references_to_orders_table.php',
+            '2026_12_10_000001_create_access_roles_table.php',
+            '2026_12_10_000002_create_access_role_permissions_table.php',
+            '2026_12_10_000003_create_access_role_permission_targets_table.php',
+            '2026_12_10_000004_add_access_role_id_to_users_table.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }

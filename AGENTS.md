@@ -77,6 +77,9 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
 ### Auth & Middleware
 
 - Admin routes: `auth:sanctum` + `admin` middleware.
+- Backoffice access control: `auth:sanctum` + `access:{resource}` (alias `EnsureResourceAccess`). Admins bypass; other users get permissions from their single `access_role_id` sub-role (`AccessResource` enum: dashboard, order, project, payment_gateway, repository, payment_method, payment_category, uat, queue, gateway_history, log, setting). Use `access:{resource}:write` for mutations.
+- Data scoping: `AccessService` resolves allowed repository/project ids; order queries follow the repository grant. Services must call `AccessService`, never read `access_role_permissions` directly.
+- Admin login uses email OTP (`POST /api/login/request-otp`, `POST /api/login/verify-otp`) backed by Redis; there is no password login.
 - Merchant API auth: project-specific `Token` header (matched against `projects.value`).
 - Payment creation auth: `PAYMENT_APP_KEY` header.
 - Sanctum tokens do not expire (`expiration: null` in config/sanctum.php).

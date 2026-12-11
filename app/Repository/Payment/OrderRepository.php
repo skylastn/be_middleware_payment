@@ -25,9 +25,10 @@ class OrderRepository extends BaseRepository
         string|array|null $email = null,
         string|int|null $hour = null,
         string|int|null $startTime = null,
-        string|int|null $endTime = null
+        string|int|null $endTime = null,
+        ?array $allowedRepositoryIds = null
     ): LengthAwarePaginator {
-        return $this->filteredQuery($search, $mode, $status, $type, $startDate, $endDate, $paymentRepositoryId, $email, $hour, $startTime, $endTime)
+        return $this->filteredQuery($search, $mode, $status, $type, $startDate, $endDate, $paymentRepositoryId, $email, $hour, $startTime, $endTime, $allowedRepositoryIds)
             ->latest()
             ->paginate($perPage);
     }
@@ -46,9 +47,10 @@ class OrderRepository extends BaseRepository
         string|array|null $email = null,
         string|int|null $hour = null,
         string|int|null $startTime = null,
-        string|int|null $endTime = null
+        string|int|null $endTime = null,
+        ?array $allowedRepositoryIds = null
     ): array {
-        $query = $this->filteredQuery($search, $mode, $status, $type, $startDate, $endDate, $paymentRepositoryId, $email, $hour, $startTime, $endTime);
+        $query = $this->filteredQuery($search, $mode, $status, $type, $startDate, $endDate, $paymentRepositoryId, $email, $hour, $startTime, $endTime, $allowedRepositoryIds);
 
         $aggregate = (clone $query)->selectRaw('COUNT(*) as total_orders, COALESCE(SUM(amount), 0) as total_amount')->first();
         $totalOrders = (int) ($aggregate->total_orders ?? 0);
@@ -86,7 +88,8 @@ class OrderRepository extends BaseRepository
         string|array|null $email,
         string|int|null $hour,
         string|int|null $startTime,
-        string|int|null $endTime
+        string|int|null $endTime,
+        ?array $allowedRepositoryIds = null
     ): Builder {
         if ($hour !== null && $hour !== '' && $startTime === null && $endTime === null) {
             if (is_string($hour) && Str::contains($hour, '-')) {
@@ -119,6 +122,7 @@ class OrderRepository extends BaseRepository
             ->when($status && $status !== 'all', fn ($query) => $query->where('status', $status))
             ->when($type && $type !== 'all', fn ($query) => $query->where('type', $type))
             ->when($paymentRepositoryId && $paymentRepositoryId !== 'all', fn ($query) => $query->where('payment_repository_id', $paymentRepositoryId))
+            ->when($allowedRepositoryIds !== null, fn ($query) => $query->whereIn('payment_repository_id', $allowedRepositoryIds))
             ->when($email, function ($query, $email) {
                 $emails = $this->parseEmailList($email);
                 if ($emails === []) {

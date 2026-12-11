@@ -2,10 +2,8 @@
 
 namespace App\Http\Helper;
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class LogHelper
@@ -56,28 +54,28 @@ class LogHelper
         string $idProject = '',
         string $key = ''
     ): void {
-        $error['line']      = $ex->getLine();
-        $error['ip']        = LogHelper::getClientIP();
-        $error['message']   = $ex->getMessage();
-        $error['file']      = $ex->getFile();
+        $error['line'] = $ex->getLine();
+        $error['ip'] = LogHelper::getClientIP();
+        $error['message'] = $ex->getMessage();
+        $error['file'] = $ex->getFile();
         if ($context !== []) {
             $error['context'] = $context;
         }
-        if (!empty($idProject)) {
+        if (! empty($idProject)) {
             try {
-                $dateNow                    = date("Y-m-d H:i:s");
-                $dataLog['ip']              = LogHelper::getClientIP();
-                $dataLog['key']             = $key;
-                $dataLog['value']           = json_encode(self::redactSensitiveData($error));
-                $dataLog['created_at']      = $dateNow;
-                $dataLog['updated_at']      = $dateNow;
+                $dateNow = date('Y-m-d H:i:s');
+                $dataLog['ip'] = LogHelper::getClientIP();
+                $dataLog['key'] = $key;
+                $dataLog['value'] = json_encode(self::redactSensitiveData($error));
+                $dataLog['created_at'] = $dateNow;
+                $dataLog['updated_at'] = $dateNow;
                 try {
-                    DB::table('z__log__' . $idProject)->insert($dataLog);
+                    DB::table('z__log__'.$idProject)->insert($dataLog);
                 } catch (\Exception) {
-                    DB::table('log__' . $idProject)->insert($dataLog);
+                    DB::table('log__'.$idProject)->insert($dataLog);
                 }
             } catch (\Exception $e) {
-                Log::warning('Failed to insert error log to project table: ' . $e->getMessage());
+                Log::warning('Failed to insert error log to project table: '.$e->getMessage());
             }
         }
         Log::error(self::redactSensitiveData($error));
@@ -90,25 +88,25 @@ class LogHelper
         string $key = ''
     ): void {
         $sanitizedData = self::redactSensitiveData($data);
-        $info['ip']        = LogHelper::getClientIP();
-        $info['key']       = $key;
-        $info['message']   = $msg;
-        $info['data']      = $sanitizedData;
-        if (!empty($idProject)) {
+        $info['ip'] = LogHelper::getClientIP();
+        $info['key'] = $key;
+        $info['message'] = $msg;
+        $info['data'] = $sanitizedData;
+        if (! empty($idProject)) {
             try {
-                $dateNow                    = date("Y-m-d H:i:s");
-                $dataLog['ip']              = LogHelper::getClientIP();
-                $dataLog['key']             = $key;
-                $dataLog['value']           = is_string($sanitizedData) ? $sanitizedData : json_encode($sanitizedData);
-                $dataLog['created_at']      = $dateNow;
-                $dataLog['updated_at']      = $dateNow;
+                $dateNow = date('Y-m-d H:i:s');
+                $dataLog['ip'] = LogHelper::getClientIP();
+                $dataLog['key'] = $key;
+                $dataLog['value'] = is_string($sanitizedData) ? $sanitizedData : json_encode($sanitizedData);
+                $dataLog['created_at'] = $dateNow;
+                $dataLog['updated_at'] = $dateNow;
                 try {
-                    DB::table('z__log__' . $idProject)->insert($dataLog);
+                    DB::table('z__log__'.$idProject)->insert($dataLog);
                 } catch (\Exception) {
-                    DB::table('log__' . $idProject)->insert($dataLog);
+                    DB::table('log__'.$idProject)->insert($dataLog);
                 }
             } catch (\Exception $e) {
-                Log::warning('Failed to insert log to project table: ' . $e->getMessage());
+                Log::warning('Failed to insert log to project table: '.$e->getMessage());
             }
         }
         Log::info($info);
@@ -125,11 +123,13 @@ class LogHelper
                     $cleaned[$key] = self::redactSensitiveData($value);
                 }
             }
+
             return $cleaned;
         }
 
         if (is_object($data)) {
             $array = (array) $data;
+
             return (object) self::redactSensitiveData($array);
         }
 
@@ -149,6 +149,7 @@ class LogHelper
         if ($request->ip()) {
             return $request->ip();
         }
+
         return 'UNKNOWN';
     }
 }

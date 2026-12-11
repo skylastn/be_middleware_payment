@@ -13,6 +13,7 @@ use App\Repository\Payment\OrderRepository;
 use App\Repository\Payment\PaymentRepositoryRepository;
 use App\Services\Payment\BankAgiService;
 use App\Services\Payment\PaymentRepositoryService;
+use App\Services\System\AccessService;
 use App\Services\System\ProjectService;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -33,18 +34,22 @@ class UatTestController extends Controller
 
     private ProjectService $projectService;
 
+    private AccessService $accessService;
+
     public function __construct(
         BankAgiService $bankAgiService,
         PaymentRepositoryService $repositoryService,
         PaymentRepositoryRepository $repositories,
         OrderRepository $orders,
         ProjectService $projectService,
+        AccessService $accessService,
     ) {
         $this->bankAgiService = $bankAgiService;
         $this->repositoryService = $repositoryService;
         $this->repositories = $repositories;
         $this->orders = $orders;
         $this->projectService = $projectService;
+        $this->accessService = $accessService;
     }
 
     public function repositories(Request $request, string $gateway): JsonResponse
@@ -53,7 +58,12 @@ class UatTestController extends Controller
             return ResponseHelper::failedResponse('Unsupported UAT gateway', 'Not Found', 404);
         }
 
-        $rows = $this->repositories->latestPaginated(100, null, $request->query('mode'))
+        $rows = $this->repositories->latestPaginated(
+            100,
+            null,
+            $request->query('mode'),
+            $this->accessService->allowedRepositoryIds($request->user())
+        )
             ->getCollection()
             ->filter(fn (PaymentRepository $r) => $r->payment_gateway?->key === $gateway)
             ->values()
@@ -265,6 +275,10 @@ class UatTestController extends Controller
     {
         $repository = $this->repositoryService->getById($id);
         if ($repository->payment_gateway?->key !== ProjectSlug::BANK_AGI->value) {
+            throw new Exception('Bank AGI repository not found');
+        }
+
+        if (! $this->accessService->canAccessRepository(request()->user(), (string) $repository->getAttribute('id'))) {
             throw new Exception('Bank AGI repository not found');
         }
 

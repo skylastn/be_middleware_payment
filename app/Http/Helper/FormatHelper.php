@@ -3,6 +3,7 @@
 namespace App\Http\Helper;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
@@ -12,12 +13,13 @@ class FormatHelper
     {
         $dateNow = Carbon::now();
         $ext = 'png';
-        if (!empty(explode(".", $file->getClientOriginalName())[1])) {
-            $ext = explode(".", $file->getClientOriginalName())[1];
+        if (! empty(explode('.', $file->getClientOriginalName())[1])) {
+            $ext = explode('.', $file->getClientOriginalName())[1];
         }
-        $name                       = str_replace(":", "_", explode(".", $file->getClientOriginalName())[0] . "_" . $dateNow . "." . $ext);
-        $name                       = str_replace(" ", "_", $name);
-        $name                       = str_replace("-", "_", $name);
+        $name = str_replace(':', '_', explode('.', $file->getClientOriginalName())[0].'_'.$dateNow.'.'.$ext);
+        $name = str_replace(' ', '_', $name);
+        $name = str_replace('-', '_', $name);
+
         return $name;
     }
 
@@ -47,6 +49,7 @@ class FormatHelper
         if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return true;
         }
+
         return false;
     }
 
@@ -54,40 +57,40 @@ class FormatHelper
     {
         $result = '';
         switch ($value) {
-            case ('JAN'):
+            case 'JAN':
                 $result = '01';
                 break;
-            case ('FEB'):
+            case 'FEB':
                 $result = '02';
                 break;
-            case ('MAR'):
+            case 'MAR':
                 $result = '03';
                 break;
-            case ('APR'):
+            case 'APR':
                 $result = '04';
                 break;
-            case ('MEI'):
+            case 'MEI':
                 $result = '05';
                 break;
-            case ('JUN'):
+            case 'JUN':
                 $result = '06';
                 break;
-            case ('JUL'):
+            case 'JUL':
                 $result = '07';
                 break;
-            case ('AGU'):
+            case 'AGU':
                 $result = '08';
                 break;
-            case ('SEP'):
+            case 'SEP':
                 $result = '09';
                 break;
-            case ('OKT'):
+            case 'OKT':
                 $result = '10';
                 break;
-            case ('NOV'):
+            case 'NOV':
                 $result = '11';
                 break;
-            case ('DES'):
+            case 'DES':
                 $result = '12';
                 break;
             default:
@@ -100,9 +103,10 @@ class FormatHelper
     public static function getPeriode(string $datenow): string
     {
 
-        $month      = date('M', strtotime($datenow));
-        $year       = date('Y', strtotime($datenow));
-        $result     = strtoupper($month) . '-' . $year;
+        $month = date('M', strtotime($datenow));
+        $year = date('Y', strtotime($datenow));
+        $result = strtoupper($month).'-'.$year;
+
         return $result;
     }
 
@@ -114,6 +118,7 @@ class FormatHelper
         for ($i = 0; $i < $length; $i++) {
             $randomString .= $characters[random_int(0, $charactersLength - 1)];
         }
+
         return $randomString;
     }
 
@@ -129,7 +134,7 @@ class FormatHelper
         if (empty($content)) {
             return false;
         }
-        //html go to hell!
+        // html go to hell!
         if (stripos($content, '<!DOCTYPE html>') !== false) {
             return false;
         }
@@ -147,7 +152,7 @@ class FormatHelper
         if ($isNeedDD) {
             dd($value);
         }
-        if (!isset($value)) {
+        if (! isset($value)) {
             return false;
         }
 
@@ -160,20 +165,20 @@ class FormatHelper
                 }
                 break;
             case 'array':
-                if (!empty(array_filter($value))) {
+                if (! empty(array_filter($value))) {
                     return true;
                 }
                 break;
             case 'object':
 
-                if ($value instanceof \Illuminate\Database\Eloquent\Model) {
-                    return !empty($value->toArray()); // include attributes + appends
+                if ($value instanceof Model) {
+                    return ! empty($value->toArray()); // include attributes + appends
                 }
                 // if (!empty(get_object_vars($value))) {
                 //     return true;
                 // }
-                $arr = (array)$value;
-                if (!empty($arr)) {
+                $arr = (array) $value;
+                if (! empty($arr)) {
                     return true;
                 }
                 break;
@@ -182,9 +187,10 @@ class FormatHelper
             case 'integer':
                 return true;
             default:
-                # code...
+                // code...
                 break;
         }
+
         return false;
     }
 }

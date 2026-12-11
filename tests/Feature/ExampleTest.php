@@ -166,26 +166,40 @@ class ExampleTest extends TestCase
 
     public function test_admin_edit_links_use_primary_keys(): void
     {
-        $admin = new User([
+        $admin = User::create([
             'name' => 'Test Admin',
-            'email' => 'admin@example.com',
+            'email' => 'edit-links-'.uniqid().'@example.com',
+            'password' => bcrypt('password'),
             'role' => UserRole::ADMIN,
         ]);
-        $admin->id = 1;
 
-        $project = Project::query()->first();
-        if ($project) {
-            $this->get('/admin/projects/'.$project->getAttribute($project->getKeyName()).'/edit')
-                ->assertStatus(200)
-                ->assertSee('backoffice-root');
-        }
+        $project = Project::create([
+            'name' => 'Edit Link Project',
+            'type' => 'EDT',
+            'slug' => 'duitku',
+            'key' => 'editkey',
+            'secure' => 'editsec',
+            'value' => 'edit_value',
+            'callback' => 'https://example.com/callback',
+        ]);
 
-        $gateway = PaymentGateway::query()->first();
-        if ($gateway) {
-            $this->get('/admin/payment-gateways/'.$gateway->getAttribute($gateway->getKeyName()).'/edit')
-                ->assertStatus(200)
-                ->assertSee('backoffice-root');
-        }
+        $gateway = PaymentGateway::firstOrCreate(
+            ['key' => 'duitku'],
+            ['name' => 'Duitku', 'description' => 'Duitku']
+        );
+
+        $this->actingAs($admin);
+
+        $this->get('/admin/projects/'.$project->getAttribute($project->getKeyName()).'/edit')
+            ->assertStatus(200)
+            ->assertSee('backoffice-root');
+
+        $this->get('/admin/payment-gateways/'.$gateway->getAttribute($gateway->getKeyName()).'/edit')
+            ->assertStatus(200)
+            ->assertSee('backoffice-root');
+
+        $project->delete();
+        $admin->forceDelete();
     }
 
     public function test_admin_project_create_generates_credentials(): void
@@ -322,17 +336,14 @@ class ExampleTest extends TestCase
 
     public function test_admin_can_only_view_orders_from_resource_page(): void
     {
-        $admin = new User([
+        $admin = User::create([
             'name' => 'Test Admin',
-            'email' => 'admin@example.com',
+            'email' => 'order-view-'.uniqid().'@example.com',
+            'password' => bcrypt('password'),
             'role' => UserRole::ADMIN,
         ]);
-        $admin->id = 1;
 
-        $order = Order::query()->first();
-        if (! $order) {
-            $this->markTestSkipped('No order is available.');
-        }
+        $order = $this->createTestOrder();
 
         $orderId = $order->getAttribute($order->getKeyName());
 
@@ -348,25 +359,21 @@ class ExampleTest extends TestCase
 
         $this->putJson('/api/admin/orders/'.$orderId, [])
             ->assertStatus(405);
+
+        $order->delete();
+        $admin->forceDelete();
     }
 
     public function test_admin_can_resend_success_order_callback(): void
     {
-        $admin = new User([
+        $admin = User::create([
             'name' => 'Test Admin',
-            'email' => 'admin@example.com',
+            'email' => 'resend-cb-'.uniqid().'@example.com',
+            'password' => bcrypt('password'),
             'role' => UserRole::ADMIN,
         ]);
-        $admin->id = 1;
 
-        $order = Order::query()
-            ->where('status', 'SUCCESS')
-            ->whereHas('project')
-            ->first();
-
-        if (! $order) {
-            $this->markTestSkipped('No successful order with project is available.');
-        }
+        $order = $this->createTestOrder('SUCCESS');
 
         Http::fake([
             '*' => Http::response(['ok' => true], 200),
@@ -378,6 +385,9 @@ class ExampleTest extends TestCase
             ->assertStatus(200);
 
         Http::assertSentCount(1);
+
+        $order->delete();
+        $admin->forceDelete();
     }
 
     public function test_unauthenticated_cannot_access_payment_repositories(): void
@@ -401,6 +411,28 @@ class ExampleTest extends TestCase
     /**
      * The OTP code is only stored hashed, so read it from the sent mail payload.
      */
+    private function createTestOrder(string $status = 'PENDING'): Order
+    {
+        $project = Project::create([
+            'name' => 'Order Project',
+            'type' => 'ORD',
+            'slug' => 'duitku',
+            'key' => 'ordkey',
+            'secure' => 'ordsec',
+            'value' => 'ord_value',
+            'callback' => 'https://example.com/callback',
+        ]);
+
+        return Order::create([
+            'id' => date('Ymd').'-'.random_int(10000, 99999),
+            'reference' => 'TEST-'.uniqid(),
+            'type' => $project->type,
+            'mode' => 'sandbox',
+            'amount' => 1000,
+            'status' => $status,
+        ]);
+    }
+
     private function latestOtpCode(): string
     {
         $mail = Mail::sent(AdminOtpMail::class)->last();

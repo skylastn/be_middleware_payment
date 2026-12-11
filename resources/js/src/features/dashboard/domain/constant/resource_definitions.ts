@@ -126,6 +126,43 @@ export const resourceDefinitions: Record<ResourceKey, ResourceDefinition> = {
             delete: (id: string | number) => `/api/admin/settings/${id}`,
         },
     },
+    users: {
+        label: 'Users',
+        singular: 'User',
+        columns: ['name', 'email', 'role', 'access_role', 'created_at'],
+        fields: {
+            name: { type: 'text', required: true },
+            email: { type: 'text', required: true },
+            password: { type: 'text' },
+            role: { type: 'select', options: ['admin', 'user'], default: 'user' },
+            access_role_id: { type: 'text' },
+        },
+        endpoints: {
+            list: '/api/admin/users',
+            show: (id: string | number) => `/api/admin/users/${id}`,
+            create: '/api/admin/users/create',
+            update: (id: string | number) => `/api/admin/users/${id}`,
+            delete: (id: string | number) => `/api/admin/users/${id}`,
+        },
+    },
+    'access-roles': {
+        label: 'Access Roles',
+        singular: 'Access Role',
+        columns: ['name', 'key', 'description', 'is_active', 'created_at'],
+        fields: {
+            name: { type: 'text', required: true },
+            key: { type: 'text', required: true },
+            description: { type: 'textarea' },
+            is_active: { type: 'boolean', default: true },
+        },
+        endpoints: {
+            list: '/api/admin/access-roles',
+            show: (id: string | number) => `/api/admin/access-roles/${id}`,
+            create: '/api/admin/access-roles/create',
+            update: (id: string | number) => `/api/admin/access-roles/${id}`,
+            delete: (id: string | number) => `/api/admin/access-roles/${id}`,
+        },
+    },
 };
 
 export const resourceList: Array<{ key: ResourceKey; label: string }> = (

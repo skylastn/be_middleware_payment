@@ -18,6 +18,7 @@ class InitSeeder extends Seeder
             PaymentCategorySeeder::class,
             PaymentMethodSeeder::class,
             PaymentRepoSeeder::class,
+            AccessRoleSeeder::class,
         ]);
     }
 }

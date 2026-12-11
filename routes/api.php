@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AccessRoleController;
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminGatewayHistoryController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\PayoutController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\TestController;
 use App\Http\Controllers\Api\UatTestController;
+use App\Http\Controllers\Api\UserController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
@@ -131,12 +133,12 @@ Route::middleware('throttle:api')->group(function () {
         Route::post('/queue', [TestController::class, 'testQueue']);
     });
 
-    Route::prefix('uat')->middleware(['auth:sanctum', 'admin'])->controller(UatTestController::class)->group(function () {
+    Route::prefix('uat')->middleware(['auth:sanctum', 'access:uat'])->controller(UatTestController::class)->group(function () {
         Route::get('/gateways/{gateway}/repositories', 'repositories');
-        Route::post('/bank-agi/generate-qr', 'generateQr');
-        Route::post('/bank-agi/notify', 'notifyQris');
-        Route::post('/bank-agi/query-status', 'queryStatus');
-        Route::post('/bank-agi/probe', 'probeBank');
+        Route::post('/bank-agi/generate-qr', 'generateQr')->middleware('access:uat:write');
+        Route::post('/bank-agi/notify', 'notifyQris')->middleware('access:uat:write');
+        Route::post('/bank-agi/query-status', 'queryStatus')->middleware('access:uat:write');
+        Route::post('/bank-agi/probe', 'probeBank')->middleware('access:uat:write');
         Route::get('/orders', 'listOrders');
     });
 
@@ -151,93 +153,128 @@ Route::middleware('throttle:api')->group(function () {
         });
 
     // ---------------------------------------------------------------------
-    // 5. Admin Backoffice API (Protected by Sanctum Token + Admin Role)
+    // 5. Backoffice API (Sanctum token; admin bypasses, other users use their access sub-role)
     // ---------------------------------------------------------------------
-    Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->name('admin.api.')->group(function (): void {
+    Route::middleware(['auth:sanctum'])->prefix('admin')->name('admin.api.')->group(function (): void {
         Route::controller(AdminAuthController::class)->group(function () {
             Route::get('/me', [AdminAuthController::class, 'me'])->name('me');
             Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
         });
 
-        Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
-        Route::get('/gateway-history', AdminGatewayHistoryController::class)->name('gateway-history');
+        Route::middleware('access:dashboard')->get('/dashboard', AdminDashboardController::class)->name('dashboard');
 
-        // Admin Queue Monitor
-        Route::prefix('queue')->controller(AdminQueueController::class)->group(function () {
-            Route::get('/overview', 'overview');
-            Route::get('/active-jobs', 'activeJobs');
-            Route::get('/failed-jobs', 'failedJobs');
-            Route::post('/failed-jobs/retry-all', 'retryAllFailedJobs');
-            Route::post('/failed-jobs/{id}/retry', 'retryFailedJob');
-            Route::delete('/failed-jobs/flush', 'flushFailedJobs');
-            Route::delete('/failed-jobs/{id}', 'forgetFailedJob');
-            Route::post('/test-dispatch', 'testDispatch');
+        // Admin-only resources (no access sub-role is granted for these by default)
+        Route::middleware('admin')->group(function (): void {
+            Route::get('/gateway-history', AdminGatewayHistoryController::class)->name('gateway-history');
+
+            // Access role & user management
+            Route::prefix('access-roles')->controller(AccessRoleController::class)->group(function (): void {
+                Route::get('/', 'index');
+                Route::get('/options', 'options');
+                Route::get('/{id}', 'show');
+                Route::post('/create', 'store');
+                Route::put('/{id}', 'update');
+                Route::delete('/{id}', 'delete');
+            });
+
+            Route::prefix('users')->controller(UserController::class)->group(function (): void {
+                Route::get('/', 'index');
+                Route::get('/{id}', 'show');
+                Route::post('/create', 'store');
+                Route::put('/{id}', 'update');
+                Route::delete('/{id}', 'delete');
+            });
+
+            // Admin Queue Monitor
+            Route::prefix('queue')->controller(AdminQueueController::class)->group(function () {
+                Route::get('/overview', 'overview');
+                Route::get('/active-jobs', 'activeJobs');
+                Route::get('/failed-jobs', 'failedJobs');
+                Route::post('/failed-jobs/retry-all', 'retryAllFailedJobs');
+                Route::post('/failed-jobs/{id}/retry', 'retryFailedJob');
+                Route::delete('/failed-jobs/flush', 'flushFailedJobs');
+                Route::delete('/failed-jobs/{id}', 'forgetFailedJob');
+                Route::post('/test-dispatch', 'testDispatch');
+            });
         });
 
-        // Admin Order Management
-        Route::prefix('orders')->controller(OrderController::class)->group(function () {
+        // Order Management (scoped by repository grant)
+        Route::prefix('orders')->middleware('access:order')->controller(OrderController::class)->group(function () {
             Route::get('/', [OrderController::class, 'index']);
             Route::get('/summary', [OrderController::class, 'summary']);
             Route::get('/{id}', [OrderController::class, 'show']);
-            Route::post('/{id}/resend-callback', [OrderController::class, 'resendCallback']);
-            Route::post('/{id}/set-success', [OrderController::class, 'setSuccessAdmin']);
+            Route::post('/{id}/resend-callback', [OrderController::class, 'resendCallback'])->middleware('access:order:write');
+            Route::post('/{id}/set-success', [OrderController::class, 'setSuccessAdmin'])->middleware('access:order:write');
         });
 
-        // Admin Projects Management
-        Route::prefix('projects')->controller(ProjectController::class)->group(function () {
+        // Projects Management (scoped by project grant)
+        Route::prefix('projects')->middleware('access:project')->controller(ProjectController::class)->group(function () {
             Route::get('/', [ProjectController::class, 'index']);
             Route::get('/{id}', [ProjectController::class, 'show']);
-            Route::get('/{id}/logs', [ProjectController::class, 'logs']);
-            Route::get('/{id}/log-keys', [ProjectController::class, 'logKeys']);
-            Route::delete('/{id}/logs', [ProjectController::class, 'clearLogs']);
-            Route::post('/create', [ProjectController::class, 'store']);
-            Route::put('/{id}', [ProjectController::class, 'update']);
-            Route::delete('/{id}', [ProjectController::class, 'delete']);
-            Route::post('/sync-missing-log', [ProjectController::class, 'syncMissingLog']);
+            Route::get('/{id}/logs', [ProjectController::class, 'logs'])->middleware('access:log');
+            Route::get('/{id}/log-keys', [ProjectController::class, 'logKeys'])->middleware('access:log');
+            Route::delete('/{id}/logs', [ProjectController::class, 'clearLogs'])->middleware('access:log:write');
+
+            Route::middleware('admin')->group(function (): void {
+                Route::post('/create', [ProjectController::class, 'store']);
+                Route::put('/{id}', [ProjectController::class, 'update']);
+                Route::delete('/{id}', [ProjectController::class, 'delete']);
+                Route::post('/sync-missing-log', [ProjectController::class, 'syncMissingLog']);
+            });
         });
 
-        // Admin Payment Resources
+        // Payment Resources
         Route::controller(PaymentController::class)->group(function () {
-            Route::prefix('payment-gateways')->group(function () {
+            Route::prefix('payment-gateways')->middleware('access:payment_gateway')->group(function () {
                 Route::get('/', [PaymentController::class, 'getPaymentGateway']);
                 Route::get('/{id}', [PaymentController::class, 'showPaymentGateway']);
-                Route::post('/create', [PaymentController::class, 'createPaymentGateway']);
-                Route::put('/{id}', [PaymentController::class, 'updatePaymentGateway']);
-                Route::delete('/{id}', [PaymentController::class, 'deletePaymentGateway']);
+                Route::middleware('admin')->group(function (): void {
+                    Route::post('/create', [PaymentController::class, 'createPaymentGateway']);
+                    Route::put('/{id}', [PaymentController::class, 'updatePaymentGateway']);
+                    Route::delete('/{id}', [PaymentController::class, 'deletePaymentGateway']);
+                });
             });
 
-            Route::prefix('payment-repositories')->group(function () {
+            Route::prefix('payment-repositories')->middleware('access:repository')->group(function () {
                 Route::get('/', [PaymentController::class, 'getPaymentRepository']);
                 Route::get('/{id}', [PaymentController::class, 'showPaymentRepository']);
-                Route::post('/create', [PaymentController::class, 'createPaymentRepository']);
-                Route::put('/{id}', [PaymentController::class, 'updatePaymentRepository']);
-                Route::delete('/{id}', [PaymentController::class, 'deletePaymentRepository']);
-                Route::post('/{id}/test-order', [PaymentController::class, 'testOrder']);
+                Route::put('/{id}', [PaymentController::class, 'updatePaymentRepository'])->middleware('access:repository:write');
+                Route::post('/{id}/test-order', [PaymentController::class, 'testOrder'])->middleware('access:repository:write');
+                Route::middleware('admin')->group(function (): void {
+                    Route::post('/create', [PaymentController::class, 'createPaymentRepository']);
+                    Route::delete('/{id}', [PaymentController::class, 'deletePaymentRepository']);
+                });
             });
 
-            Route::prefix('payment-methods')->group(function () {
+            Route::prefix('payment-methods')->middleware('access:payment_method')->group(function () {
                 Route::get('/', [PaymentController::class, 'getPaymentMethod']);
                 Route::get('/{id}', [PaymentController::class, 'showPaymentMethod']);
-                Route::post('/create', [PaymentController::class, 'createPaymentMethod']);
-                Route::put('/{id}', [PaymentController::class, 'updatePaymentMethod']);
-                Route::match(['patch', 'post'], '/{id}/toggle', [PaymentController::class, 'togglePaymentMethod']);
-                Route::delete('/{id}', [PaymentController::class, 'deletePaymentMethod']);
+                Route::middleware('admin')->group(function (): void {
+                    Route::post('/create', [PaymentController::class, 'createPaymentMethod']);
+                    Route::put('/{id}', [PaymentController::class, 'updatePaymentMethod']);
+                    Route::match(['patch', 'post'], '/{id}/toggle', [PaymentController::class, 'togglePaymentMethod']);
+                    Route::delete('/{id}', [PaymentController::class, 'deletePaymentMethod']);
+                });
             });
 
-            Route::prefix('payment-categories')->group(function () {
+            Route::prefix('payment-categories')->middleware('access:payment_category')->group(function () {
                 Route::get('/', [PaymentController::class, 'getPaymentCategory']);
                 Route::get('/{id}', [PaymentController::class, 'showPaymentCategory']);
-                Route::post('/create', [PaymentController::class, 'createPaymentCategory']);
-                Route::put('/{id}', [PaymentController::class, 'updatePaymentCategory']);
-                Route::delete('/{id}', [PaymentController::class, 'deletePaymentCategory']);
+                Route::middleware('admin')->group(function (): void {
+                    Route::post('/create', [PaymentController::class, 'createPaymentCategory']);
+                    Route::put('/{id}', [PaymentController::class, 'updatePaymentCategory']);
+                    Route::delete('/{id}', [PaymentController::class, 'deletePaymentCategory']);
+                });
             });
 
-            Route::prefix('settings')->group(function () {
+            Route::prefix('settings')->middleware('access:setting')->group(function () {
                 Route::get('/', [PaymentController::class, 'getSetting']);
                 Route::get('/{id}', [PaymentController::class, 'showSetting']);
-                Route::post('/create', [PaymentController::class, 'createSetting']);
-                Route::put('/{id}', [PaymentController::class, 'updateSetting']);
-                Route::delete('/{id}', [PaymentController::class, 'deleteSetting']);
+                Route::middleware('admin')->group(function (): void {
+                    Route::post('/create', [PaymentController::class, 'createSetting']);
+                    Route::put('/{id}', [PaymentController::class, 'updateSetting']);
+                    Route::delete('/{id}', [PaymentController::class, 'deleteSetting']);
+                });
             });
         });
     });

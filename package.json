@@ -5,7 +5,8 @@
         "dev": "vite",
         "build": "vite build",
         "lint": "tsc --noEmit",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "test": "bun test tests/js"
     },
     "devDependencies": {
         "@types/lodash": "^4.17.28",

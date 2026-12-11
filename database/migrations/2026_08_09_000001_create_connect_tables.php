@@ -31,8 +31,17 @@ return new class extends Migration
             $table->index('reference');
         });
 
-        DB::statement("ALTER TABLE payouts ADD COLUMN gateway ENUM({$gateways}) NOT NULL AFTER currency");
-        DB::statement('ALTER TABLE payouts ADD INDEX payouts_gateway_index (gateway)');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE payouts ADD COLUMN gateway ENUM({$gateways}) NOT NULL AFTER currency");
+            DB::statement('ALTER TABLE payouts ADD INDEX payouts_gateway_index (gateway)');
+        } else {
+            Schema::table('payouts', function (Blueprint $table) {
+                $table->enum('gateway', PayoutGateway::values())
+                    ->default(PayoutGateway::Stripe->value)
+                    ->after('currency')
+                    ->index();
+            });
+        }
 
         Schema::create('payout_histories', function (Blueprint $table) {
             $table->uuid('id')->primary();

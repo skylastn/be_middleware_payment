@@ -12,7 +12,7 @@ class PaymentRepositoryRepository extends BaseRepository
     {
         return PaymentRepository::class;
     }
-    
+
     public function findByGatewayAndMode(string $paymentGatewayId, string $mode): ?PaymentRepository
     {
         return PaymentRepository::where('payment_gateway_id', $paymentGatewayId)
@@ -26,10 +26,10 @@ class PaymentRepositoryRepository extends BaseRepository
             ->where(function ($query) use ($clientKey) {
                 $query->where('value->api_client', $clientKey)
                     ->orWhere('value->api_key_paprika', $clientKey)
-                    ->orWhere('value', 'like', '%"api_client":"' . $clientKey . '"%')
-                    ->orWhere('value', 'like', '%"api_client": "' . $clientKey . '"%')
-                    ->orWhere('value', 'like', '%"api_key_paprika":"' . $clientKey . '"%')
-                    ->orWhere('value', 'like', '%"api_key_paprika": "' . $clientKey . '"%');
+                    ->orWhere('value', 'like', '%"api_client":"'.$clientKey.'"%')
+                    ->orWhere('value', 'like', '%"api_client": "'.$clientKey.'"%')
+                    ->orWhere('value', 'like', '%"api_key_paprika":"'.$clientKey.'"%')
+                    ->orWhere('value', 'like', '%"api_key_paprika": "'.$clientKey.'"%');
             })
             ->first();
     }
@@ -41,15 +41,18 @@ class PaymentRepositoryRepository extends BaseRepository
             ->first();
     }
 
-    public function latestPaginated(int $perPage = 10, ?string $search = null, ?string $mode = null): LengthAwarePaginator
+    public function latestPaginated(int $perPage = 10, ?string $search = null, ?string $mode = null, ?array $allowedIds = null): LengthAwarePaginator
     {
         return PaymentRepository::query()
             ->when($search, function ($query, $search) {
-                $query->where('key', 'like', "%{$search}%")
-                    ->orWhere('payment_gateway_id', 'like', "%{$search}%")
-                    ->orWhere('value', 'like', "%{$search}%");
+                $query->where(function ($q) use ($search) {
+                    $q->where('key', 'like', "%{$search}%")
+                        ->orWhere('payment_gateway_id', 'like', "%{$search}%")
+                        ->orWhere('value', 'like', "%{$search}%");
+                });
             })
-            ->when($mode && $mode !== 'all', fn($query) => $query->where('mode', $mode))
+            ->when($mode && $mode !== 'all', fn ($query) => $query->where('mode', $mode))
+            ->when($allowedIds !== null, fn ($query) => $query->whereIn('id', $allowedIds))
             ->latest()
             ->paginate($perPage);
     }

@@ -4,6 +4,7 @@ import { VerifyOtpRequest } from '../../domain/model/request/verify_otp_request'
 import { LoginResponse } from '../../domain/model/response/login_response';
 import { RequestOtpResponse } from '../../domain/model/response/request_otp_response';
 import { User } from '../../domain/model/response/user_response';
+import { StoredAccount } from '@/shared/utils/auth_utils';
 import { AuthLocalDataSource } from '../data_source/local/auth_local_data_source';
 import { AuthRemoteDataSource } from '../data_source/remote/auth_remote_data_source';
 
@@ -33,8 +34,8 @@ export class AuthRepositoryImpl implements AuthRepository {
         return response;
     }
 
-    async getMe(): Promise<User> {
-        return this.remote.getMe();
+    async getMe(probe = false): Promise<User> {
+        return this.remote.getMe(probe);
     }
 
     async logout(): Promise<void> {
@@ -43,5 +44,29 @@ export class AuthRepositoryImpl implements AuthRepository {
         } finally {
             this.local.clearToken();
         }
+    }
+
+    listAccounts(): StoredAccount[] {
+        return this.local.getAccounts();
+    }
+
+    activeAccount(): StoredAccount | null {
+        return this.local.getActiveAccount();
+    }
+
+    activateAccount(account: StoredAccount): void {
+        this.local.activateAccount(account);
+    }
+
+    rememberAccount(user: User, token: string): StoredAccount[] {
+        return this.local.saveAccount(user, token);
+    }
+
+    forgetAccount(id: string): StoredAccount[] {
+        return this.local.removeAccount(id);
+    }
+
+    clearToken(): void {
+        this.local.clearToken();
     }
 }

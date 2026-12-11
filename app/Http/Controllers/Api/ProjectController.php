@@ -7,6 +7,7 @@ use App\Http\Helper\LogHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Model\Request\Project\CreateProjectRequest;
 use App\Model\Request\Project\UpdateProjectRequest;
+use App\Services\System\AccessService;
 use App\Services\System\ProjectService;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -17,15 +18,21 @@ class ProjectController extends Controller
 {
     private ProjectService $projectService;
 
-    public function __construct(ProjectService $projectService)
+    private AccessService $accessService;
+
+    public function __construct(ProjectService $projectService, AccessService $accessService)
     {
         $this->projectService = $projectService;
+        $this->accessService = $accessService;
     }
 
     public function index(Request $request): JsonResponse
     {
         try {
-            return ResponseHelper::formatPagination($this->projectService->getListProject($request));
+            return ResponseHelper::formatPagination($this->projectService->getListProject(
+                $request,
+                $this->accessService->allowedProjectIds($request->user())
+            ));
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
             if (stripos($ex->getMessage(), 'unauthorized') !== false) {
@@ -36,11 +43,11 @@ class ProjectController extends Controller
         }
     }
 
-    public function show(int|string $id): JsonResponse
+    public function show(Request $request, int|string $id): JsonResponse
     {
         try {
             $project = $this->projectService->getProjectById($id);
-            if (! $project) {
+            if (! $project || ! $this->accessService->canAccessProject($request->user(), (int) $project->getAttribute('id'))) {
                 return ResponseHelper::failedResponse('Project not found', 'Project not found', 404);
             }
 
@@ -104,6 +111,7 @@ class ProjectController extends Controller
     public function logs(Request $request, int|string $id): JsonResponse
     {
         try {
+            $this->assertProjectAccess($request, $id);
             $logs = $this->projectService->getProjectLogs($id, $request);
 
             return ResponseHelper::formatPagination($logs);
@@ -114,9 +122,10 @@ class ProjectController extends Controller
         }
     }
 
-    public function logKeys(int|string $id): JsonResponse
+    public function logKeys(Request $request, int|string $id): JsonResponse
     {
         try {
+            $this->assertProjectAccess($request, $id);
             $keys = $this->projectService->getProjectLogKeys($id);
 
             return ResponseHelper::successResponse($keys, 'Success Get Project Log Keys');
@@ -127,9 +136,10 @@ class ProjectController extends Controller
         }
     }
 
-    public function clearLogs(int|string $id): JsonResponse
+    public function clearLogs(Request $request, int|string $id): JsonResponse
     {
         try {
+            $this->assertProjectAccess($request, $id);
             $this->projectService->clearProjectLogs($id);
 
             return ResponseHelper::successResponse(null, 'Success Clear Project Logs');
@@ -151,6 +161,13 @@ class ProjectController extends Controller
             LogHelper::sendErrorLog($ex);
 
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
+        }
+    }
+
+    private function assertProjectAccess(Request $request, int|string $id): void
+    {
+        if (! $this->accessService->canAccessProject($request->user(), (int) $id)) {
+            throw new Exception('Project not found', 404);
         }
     }
 }

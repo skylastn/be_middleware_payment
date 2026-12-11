@@ -26,7 +26,7 @@ class ProjectRepository extends BaseRepository
         return Project::firstOrCreate($attributes, $values);
     }
 
-    public function latestPaginated(int $perPage = 10, ?string $search = null, ?string $slug = null): LengthAwarePaginator
+    public function latestPaginated(int $perPage = 10, ?string $search = null, ?string $slug = null, ?array $allowedIds = null): LengthAwarePaginator
     {
         return Project::query()
             ->when($search, function ($query, $search) {
@@ -39,15 +39,16 @@ class ProjectRepository extends BaseRepository
                 });
             })
             ->when($slug && $slug !== 'all', fn ($query) => $query->where('slug', $slug))
+            ->when($allowedIds !== null, fn ($query) => $query->whereIn('id', $allowedIds))
             ->latest()
             ->paginate($perPage);
     }
 
     public function ensureLogTableExists(int|string $projectId): string
     {
-        $tableName = 'z__log__' . $projectId;
+        $tableName = 'z__log__'.$projectId;
         if (! Schema::hasTable($tableName)) {
-            $legacyTable = 'log__' . $projectId;
+            $legacyTable = 'log__'.$projectId;
             if (Schema::hasTable($legacyTable)) {
                 Schema::rename($legacyTable, $tableName);
             } else {

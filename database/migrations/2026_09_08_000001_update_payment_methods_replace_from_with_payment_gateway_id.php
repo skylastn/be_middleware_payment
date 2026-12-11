@@ -61,9 +61,11 @@ return new class extends Migration
         if (Schema::hasColumn('payment_methods', 'payment_gateway_id') && Schema::hasColumn('payment_methods', 'is_active')) {
             $hasIndex = false;
             try {
-                $indexes = collect(DB::select('SHOW INDEX FROM payment_methods'))->pluck('Key_name')->all();
+                $indexes = DB::getDriverName() === 'mysql'
+                    ? collect(DB::select('SHOW INDEX FROM payment_methods'))->pluck('Key_name')->all()
+                    : collect(Schema::getIndexes('payment_methods'))->pluck('name')->all();
                 $hasIndex = in_array('pm_gateway_active_idx', $indexes, true);
-            } catch (\Throwable) {
+            } catch (Throwable) {
             }
 
             if (! $hasIndex) {
@@ -125,9 +127,11 @@ return new class extends Migration
         if (Schema::hasColumn('payment_methods', 'payment_gateway_id') && Schema::hasColumn('payment_methods', 'is_active')) {
             $hasIndex = false;
             try {
-                $indexes = collect(DB::select('SHOW INDEX FROM payment_methods'))->pluck('Key_name')->all();
+                $indexes = DB::getDriverName() === 'mysql'
+                    ? collect(DB::select('SHOW INDEX FROM payment_methods'))->pluck('Key_name')->all()
+                    : collect(Schema::getIndexes('payment_methods'))->pluck('name')->all();
                 $hasIndex = in_array('pm_gateway_active_idx', $indexes, true);
-            } catch (\Throwable) {
+            } catch (Throwable) {
             }
 
             if ($hasIndex) {

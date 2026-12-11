@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Interface\RedisServiceInterface;
 use App\Mail\AdminOtpMail;
+use App\Model\Entity\AccessRole;
 use App\Model\Entity\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -119,7 +120,7 @@ class AdminSessionLifetimeTest extends TestCase
         $this->assertNull(app(RedisServiceInterface::class)->get('admin_otp:admin_login:'.$this->admin->email));
     }
 
-    public function test_otp_is_not_issued_for_unknown_or_non_admin_email(): void
+    public function test_otp_is_not_issued_for_unknown_email(): void
     {
         $this->postJson('/api/login/request-otp', ['email' => 'nobody@example.com'])
             ->assertStatus(422)
@@ -162,5 +163,51 @@ class AdminSessionLifetimeTest extends TestCase
         $code = $this->requestOtpCode();
 
         return $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => $code]);
+    }
+
+    public function test_non_admin_with_sub_role_can_request_and_verify_otp(): void
+    {
+        $role = AccessRole::create(['name' => 'OTP Dev', 'key' => 'otp-dev-'.uniqid(), 'is_active' => true]);
+        $user = User::create([
+            'name' => 'OTP Developer',
+            'email' => 'otp-dev-'.uniqid().'@example.com',
+            'password' => bcrypt('password'),
+            'role' => UserRole::USER,
+            'access_role_id' => $role->id,
+        ]);
+
+        Mail::fake();
+
+        $this->postJson('/api/login/request-otp', ['email' => $user->email])->assertOk();
+
+        $code = Mail::sent(AdminOtpMail::class)->last()->code;
+
+        $this->postJson('/api/login/verify-otp', ['email' => $user->email, 'code' => $code])
+            ->assertOk()
+            ->assertJsonStructure(['token', 'user' => ['email', 'role']]);
+
+        $user->tokens()->delete();
+        $user->forceDelete();
+        $role->forceDelete();
+    }
+
+    public function test_user_without_sub_role_cannot_login(): void
+    {
+        $user = User::create([
+            'name' => 'No Access',
+            'email' => 'no-access-'.uniqid().'@example.com',
+            'password' => bcrypt('password'),
+            'role' => UserRole::USER,
+        ]);
+
+        Mail::fake();
+
+        $this->postJson('/api/login/request-otp', ['email' => $user->email])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+
+        Mail::assertNothingSent();
+
+        $user->forceDelete();
     }
 }

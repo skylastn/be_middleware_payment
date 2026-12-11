@@ -34,13 +34,13 @@ class ProjectService
         return $project;
     }
 
-    public function getListProject(Request $request): LengthAwarePaginator
+    public function getListProject(Request $request, ?array $allowedIds = null): LengthAwarePaginator
     {
         $search = $request->query('search');
         $slug = $request->query('slug');
         $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
 
-        return $this->projects->latestPaginated($perPage, $search, $slug);
+        return $this->projects->latestPaginated($perPage, $search, $slug, $allowedIds);
     }
 
     public function getProjectById(int|string $id): ?Project

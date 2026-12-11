@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { User } from '@/features/auth/domain/model/response/user_response';
 import { RouteInfo, Theme } from '@/features/dashboard/domain/model/resource_model';
+import { StoredAccount } from '@/shared/utils/auth_utils';
 import { navigate } from '@/shared/utils/format_utils';
 import {
     IconCategories,
@@ -25,15 +26,38 @@ import { useShellLogic } from './shell_logic';
 
 export interface ShellProps {
     user: User | null;
+    accounts: StoredAccount[];
     route: RouteInfo;
     children: React.ReactNode;
     theme: Theme;
     onToggleTheme: () => void;
-    onLogout: () => void;
+    onSwitchAccount: (id: string) => void;
+    onAddAccount: () => void;
+    onSignOut: () => void;
 }
 
-export function Shell({ user, route, children, theme, onToggleTheme, onLogout }: ShellProps): React.JSX.Element {
-    const { handleLogout } = useShellLogic({ user, route, theme, onToggleTheme, onLogout });
+export function Shell({
+    user,
+    accounts,
+    route,
+    children,
+    theme,
+    onToggleTheme,
+    onSwitchAccount,
+    onAddAccount,
+    onSignOut,
+}: ShellProps): React.JSX.Element {
+    const {
+        handleLogout,
+        canAccess,
+        homePath,
+        accountMenuOpen,
+        toggleAccountMenu,
+        activeAccount,
+        otherAccounts,
+        handleSwitchAccount,
+        handleAddAccount,
+    } = useShellLogic({ user, accounts, route, theme, onToggleTheme, onSwitchAccount, onAddAccount, onSignOut });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const activeResource = route.resource;
 
@@ -140,9 +164,30 @@ export function Shell({ user, route, children, theme, onToggleTheme, onLogout }:
                     active: activeResource === 'settings',
                     path: '/admin/settings',
                 },
+                {
+                    key: 'users',
+                    label: 'Users',
+                    icon: <IconProjects />,
+                    active: activeResource === 'users',
+                    path: '/admin/users',
+                },
+                {
+                    key: 'access-roles',
+                    label: 'Access Roles',
+                    icon: <IconMethods />,
+                    active: activeResource === 'access-roles',
+                    path: '/admin/access-roles',
+                },
             ],
         },
     ];
+
+    const visibleNavSections = navSections
+        .map((section) => ({
+            ...section,
+            items: section.items.filter((item) => canAccess(item.key)),
+        }))
+        .filter((section) => section.items.length > 0);
 
     const getPageTitle = () => {
         if (route.page === 'dashboard') return 'Dashboard';
@@ -169,13 +214,13 @@ export function Shell({ user, route, children, theme, onToggleTheme, onLogout }:
                 <div className="sidebar-header">
                     <a
                         className="brand link-button"
-                        href="/dashboard"
+                        href={homePath}
                         onClick={(e) => {
                             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
                                 return;
                             }
                             e.preventDefault();
-                            navigate('/dashboard');
+                            navigate(homePath);
                         }}
                     >
                         <span className="brand-title">Middleware Payment</span>
@@ -190,7 +235,7 @@ export function Shell({ user, route, children, theme, onToggleTheme, onLogout }:
                 </div>
 
                 <nav className="sidebar-nav">
-                    {navSections.map((section) => (
+                    {visibleNavSections.map((section) => (
                         <div className="nav-section" key={section.title}>
                             <div className="nav-section-title">{section.title}</div>
                             <div className="nav-section-items">
@@ -273,9 +318,84 @@ export function Shell({ user, route, children, theme, onToggleTheme, onLogout }:
                     </div>
 
                     <div className="topbar-right">
-                        <div className="user-chip">
-                            <span className="avatar">{String(user?.name || 'A').slice(0, 1).toUpperCase()}</span>
-                            <span>{user?.name || 'Admin'}</span>
+                        <div className="account-switcher">
+                            <button
+                                type="button"
+                                className="user-chip account-trigger"
+                                aria-haspopup="menu"
+                                aria-expanded={accountMenuOpen}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleAccountMenu();
+                                }}
+                            >
+                                <span className="avatar">{String(user?.name || 'A').slice(0, 1).toUpperCase()}</span>
+                                <span className="account-trigger-name">{user?.name || 'Admin'}</span>
+                                <span className={`account-caret${accountMenuOpen ? ' open' : ''}`} />
+                            </button>
+
+                            {accountMenuOpen && (
+                                <div className="account-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                                    <div className="account-menu-section">Signed in</div>
+                                    <div className="account-menu-item is-active">
+                                        <span className="avatar">{String(user?.name || 'A').slice(0, 1).toUpperCase()}</span>
+                                        <span className="account-menu-meta">
+                                            <span className="account-menu-name">{user?.name || 'Admin'}</span>
+                                            <span className="account-menu-sub">
+                                                {activeAccount?.email || user?.email} · {String(user?.role || 'admin')}
+                                            </span>
+                                        </span>
+                                        <span className="account-check">✓</span>
+                                    </div>
+
+                                    {otherAccounts.length > 0 && (
+                                        <>
+                                            <div className="account-menu-section">Switch account</div>
+                                            {otherAccounts.map((account) => (
+                                                <button
+                                                    key={account.id}
+                                                    type="button"
+                                                    role="menuitem"
+                                                    className="account-menu-item"
+                                                    onClick={() => handleSwitchAccount(account.id)}
+                                                >
+                                                    <span className="avatar">{String(account.name || 'A').slice(0, 1).toUpperCase()}</span>
+                                                    <span className="account-menu-meta">
+                                                        <span className="account-menu-name">{account.name}</span>
+                                                        <span className="account-menu-sub">{account.email} · {account.role}</span>
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </>
+                                    )}
+
+                                    <div className="account-menu-divider" />
+
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="account-menu-item"
+                                        onClick={handleAddAccount}
+                                    >
+                                        <span className="account-menu-icon">+</span>
+                                        <span className="account-menu-meta">
+                                            <span className="account-menu-name">Add another account</span>
+                                        </span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="account-menu-item danger"
+                                        onClick={handleLogout}
+                                    >
+                                        <span className="account-menu-icon"><IconLogout /></span>
+                                        <span className="account-menu-meta">
+                                            <span className="account-menu-name">Sign out</span>
+                                        </span>
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </header>
