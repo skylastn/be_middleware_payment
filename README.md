@@ -1,6 +1,6 @@
 # 💳 Payment Middleware & Aggregator Backend
 
-[![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4?style=flat&logo=php&logoColor=white)](https://php.net)
+[![PHP 8.6](https://img.shields.io/badge/PHP-8.6-777BB4?style=flat&logo=php&logoColor=white)](https://php.net)
 [![Laravel 13](https://img.shields.io/badge/Laravel-13-FF2D20?style=flat&logo=laravel&logoColor=white)](https://laravel.com)
 [![Octane FrankenPHP](https://img.shields.io/badge/Octane-FrankenPHP-00ADD8?style=flat&logo=caddy&logoColor=white)](https://frankenphp.dev)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=black)](https://react.dev)
@@ -117,7 +117,7 @@ The platform cleanly separates responsibilities between a high-throughput Larave
 
 | Component | Technology | Architectural Pattern | Complete Documentation |
 |:---|:---|:---|:---:|
-| ⚙️ **Backend** | Laravel 13 + PHP 8.4 (FrankenPHP Octane) | Decoupled Layered Architecture (Strategy Router, Manual DI, Repositories, Entities) | [📖 **Open Backend Architecture Guide**](docs/backend-architecture.md) |
+| ⚙️ **Backend** | Laravel 13 + PHP 8.6 (FrankenPHP Octane) | Decoupled Layered Architecture (Strategy Router, Manual DI, Repositories, Entities) | [📖 **Open Backend Architecture Guide**](docs/backend-architecture.md) |
 | 💻 **Frontend** | React 19 + TypeScript (Blade Mounted SPA) | Feature-Driven Clean Architecture 4-Tier (`domain`, `infrastructure`, `application`, `presentation`) | [📖 **Open Frontend Architecture Guide**](docs/frontend-architecture.md) |
 
 ---

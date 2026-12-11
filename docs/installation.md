@@ -8,7 +8,7 @@ Comprehensive guide for local setup, environment configuration, database migrati
 
 Ensure your server or local environment meets the following prerequisites:
 
-- **PHP**: ^8.4 (with extensions `pdo_mysql`, `redis` / `predis`, `bcmath`, `curl`, `mbstring`, `openssl`)
+- **PHP**: ^8.6 (with extensions `pdo_mysql`, `redis` / `predis`, `bcmath`, `curl`, `mbstring`, `openssl`)
 - **Composer**: ^2.2
 - **Node.js & npm**: Node.js ^20 / ^22
 - **Database**: MySQL ^8.0 / MariaDB ^10.6
@@ -103,7 +103,7 @@ make run
 
 ## 🐳 Docker Deployment (FrankenPHP + Octane + Supervisor)
 
-The production Docker image uses **FrankenPHP (PHP 8.4)** with **Laravel Octane** managed by **Supervisor** to run both the HTTP web server and background queue worker inside a single container.
+The production Docker image uses **FrankenPHP (PHP 8.6)** with **Laravel Octane** managed by **Supervisor** to run both the HTTP web server and background queue worker inside a single container.
 
 ### 1. Key Docker Configuration Files
 

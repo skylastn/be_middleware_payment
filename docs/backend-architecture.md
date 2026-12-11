@@ -1,4 +1,4 @@
-# ⚙️ Backend Architecture (Laravel 13 + PHP 8.4)
+# ⚙️ Backend Architecture (Laravel 13 + PHP 8.6)
 
 Arsitektur backend dirancang dengan pola **Decoupled Layered Architecture** yang dioptimalkan untuk performa tinggi di atas **Laravel Octane (FrankenPHP)**.
 

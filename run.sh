@@ -3,7 +3,7 @@
 # Check the current PHP version (major.minor)
 phpVersion=$(php -r 'echo trim(preg_replace("/^(\d+\.\d+).*/", "$1", PHP_VERSION));')
 echo "PHP Version: $phpVersion"
-phpVersionProject="8.4"
+phpVersionProject="8.6"
 
 # If the PHP version does not match the project version, unlink the current version and link the project version
 if [ "$phpVersion" != "$phpVersionProject" ]; then

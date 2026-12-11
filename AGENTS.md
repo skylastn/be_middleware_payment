@@ -2,7 +2,7 @@
 
 ## Project Architecture
 
-This is a **payment middleware/aggregation platform** (Laravel 13 + PHP 8.4) that normalizes payment gateway interactions (Duitku, Midtrans, Xendit, SPNPay, Stripe, Paprika, Bank AGI) and payouts (Stripe) behind a unified API. It uses a React 19 + TypeScript SPA backoffice, Docker deployment with FrankenPHP + Supervisor, and RabbitMQ/Redis queue.
+This is a **payment middleware/aggregation platform** (Laravel 13 + PHP 8.6) that normalizes payment gateway interactions (Duitku, Midtrans, Xendit, SPNPay, Stripe, Paprika, Bank AGI) and payouts (Stripe) behind a unified API. It uses a React 19 + TypeScript SPA backoffice, Docker deployment with FrankenPHP + Supervisor, and RabbitMQ/Redis queue.
 
 ### Layered Architecture
 

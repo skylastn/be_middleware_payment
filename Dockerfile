@@ -25,9 +25,9 @@ RUN bun run build
 # ============================================
 # Stage 2: PHP / Laravel runtime (FrankenPHP + Octane + Queue)
 # ============================================
-FROM dunglas/frankenphp:php8.4-bookworm
+FROM dunglas/frankenphp:php8.6-bookworm
 
-# Keep -bookworm: the bare :php8.4 tag is Trixie-based and breaks gd's AVIF deps.
+# Keep -bookworm: the bare :php8.6 tag is Trixie-based and breaks gd's AVIF deps.
 # Heredoc syntax is required here, "Types:" lines would otherwise parse as instructions.
 RUN <<'EOF'
 set -eux
@@ -61,6 +61,9 @@ install-php-extensions pcntl mbstring bcmath curl openssl gd pdo_mysql sockets
 
 # redis comes from PECL, which frequently returns 504. predis is a hard composer
 # dependency and config/database.php falls back to it, so retry then degrade.
+# Note: no phpredis release compiles against PHP 8.6 yet (zend API changes), so
+# on this base image the loop below always falls back to predis. It is kept so
+# the image picks phpredis up automatically once PECL ships a compatible build.
 redis_installed=0
 for attempt in 1 2 3 4 5; do
     if install-php-extensions redis; then
