@@ -1,5 +1,7 @@
 <?php
 
+use App\Model\Entity\User;
+
 return [
 
     /*
@@ -62,7 +64,7 @@ return [
     'providers' => [
         'users' => [
             'driver' => 'eloquent',
-            'model' => App\Model\Entity\User::class,
+            'model' => User::class,
         ],
 
         // 'users' => [

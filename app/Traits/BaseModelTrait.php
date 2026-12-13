@@ -12,16 +12,14 @@ trait BaseModelTrait
     /**
      * Custom Find or Fail method.
      *
-     * @param int|string $id
-     * @return static
      * @throws Exception
      */
     public static function findOrFailCustom(int|string $id): static
     {
         $instance = static::find($id);
 
-        if (!FormatHelper::isNotEmpty($instance)) {
-            throw new Exception(Str::ucfirst(class_basename(static::class)) . ' not found');
+        if (! FormatHelper::isNotEmpty($instance)) {
+            throw new Exception(Str::ucfirst(class_basename(static::class)).' not found');
         }
 
         return $instance;
@@ -30,8 +28,6 @@ trait BaseModelTrait
     /**
      * Create a new record and immediately return the full model instance.
      *
-     * @param array $data
-     * @return static
      * @throws Exception
      */
     public static function createAndFind(array $data): static
@@ -44,9 +40,6 @@ trait BaseModelTrait
 
     /**
      * Prepare a date for array / JSON serialization with timezone offset.
-     *
-     * @param \DateTimeInterface $date
-     * @return string
      */
     protected function serializeDate(\DateTimeInterface $date): string
     {

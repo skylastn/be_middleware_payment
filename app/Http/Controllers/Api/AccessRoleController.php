@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Helper\LogHelper;
+use App\Http\Helper\PaginationHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Model\Request\Access\SaveAccessRoleRequest;
 use App\Model\Response\Access\AccessRoleResource;
@@ -21,7 +22,7 @@ class AccessRoleController extends Controller
     {
         $roles = $this->service->list(
             $request->query('search'),
-            (int) ($request->query('per_page', $request->query('perPage', 10)))
+            PaginationHelper::perPage($request)
         );
         $roles->setCollection($roles->getCollection()->map(fn ($role) => new AccessRoleResource($role)));
 

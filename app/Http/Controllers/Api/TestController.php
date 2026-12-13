@@ -34,7 +34,7 @@ class TestController extends Controller
     public function testQueue(Request $request): JsonResponse
     {
         try {
-            $message = $request->input('message', 'Test queue job from endpoint at ' . now()->toDateTimeString());
+            $message = $request->input('message', 'Test queue job from endpoint at '.now()->toDateTimeString());
 
             if ($request->boolean('after_commit')) {
                 // Test the afterCommit pattern used by real callbacks
@@ -47,7 +47,7 @@ class TestController extends Controller
                 $note = 'dispatched normally';
             }
 
-            Log::info('TestQueue endpoint: job dispatched - ' . $note, ['message' => $message]);
+            Log::info('TestQueue endpoint: job dispatched - '.$note, ['message' => $message]);
 
             return ResponseHelper::successResponse([
                 'dispatched' => true,
@@ -57,6 +57,7 @@ class TestController extends Controller
             ], 'Test job dispatched to queue. Check Telescope or logs to confirm it was processed.');
         } catch (Exception $ex) {
             Log::error('TestQueue endpoint error', ['error' => $ex->getMessage()]);
+
             return ResponseHelper::failedResponse($ex->getMessage(), 'Failed to dispatch test job', 500, $ex->getLine());
         }
     }

@@ -20,7 +20,6 @@ class LogViewerTokenAuth
         }
 
         $token = $request->bearerToken()
-            ?? $request->query('token')
             ?? $request->cookie(self::COOKIE_NAME);
 
         if ($token) {

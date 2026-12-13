@@ -23,7 +23,7 @@ return new class extends Migration
         }
 
         foreach ($tables as $oldTable) {
-            $newTable = 'z__' . $oldTable;
+            $newTable = 'z__'.$oldTable;
             if (! Schema::hasTable($newTable)) {
                 Schema::rename($oldTable, $newTable);
             }

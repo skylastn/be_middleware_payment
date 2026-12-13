@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\Enums\OrderStatus;
 use App\Http\Helper\FormatHelper;
+use App\Http\Helper\PaginationHelper;
 use App\Jobs\SendMerchantCallback;
 use App\Jobs\SendNotificationJob;
 use App\Model\Entity\Order;
@@ -124,7 +125,7 @@ class OrderService
         $user = auth('sanctum')->user();
 
         return [
-            'perPage' => (int) ($request->query('per_page', $request->query('perPage', 10))),
+            'perPage' => PaginationHelper::perPage($request),
             'search' => $request->query('search'),
             'mode' => $request->query('mode'),
             'status' => $request->query('status'),

@@ -8,13 +8,11 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
-     *
-     * @return void
      */
     public function up(): void
     {
         Schema::create('orders', function (Blueprint $table) {
-            $table->string("id", 15);
+            $table->string('id', 15);
             $table->string('type');
             $table->string('reference')->unique();
             $table->string('payment_method', 10)->nullable();
@@ -34,8 +32,6 @@ return new class extends Migration
 
     /**
      * Reverse the migrations.
-     *
-     * @return void
      */
     public function down(): void
     {

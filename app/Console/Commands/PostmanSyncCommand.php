@@ -26,9 +26,11 @@ class PostmanSyncCommand extends Command
             $result = $postmanService->syncToPostman();
             $collectionUid = $result['collection']['uid'] ?? $result['collection']['id'] ?? 'N/A';
             $this->info("✅ Successfully synced Postman collection! UID: {$collectionUid}");
+
             return Command::SUCCESS;
         } catch (Exception $e) {
-            $this->error('❌ Failed to sync with Postman API: ' . $e->getMessage());
+            $this->error('❌ Failed to sync with Postman API: '.$e->getMessage());
+
             return Command::FAILURE;
         }
     }

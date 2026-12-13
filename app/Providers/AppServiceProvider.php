@@ -35,7 +35,11 @@ class AppServiceProvider extends ServiceProvider
         LogViewer::setMaxLogSize(10 * 1024 * 1024);
 
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(120)->by(
+            // Gateway webhooks arrive in bursts and must not compete with the
+            // interactive backoffice budget.
+            $isWebhook = $request->is('api/callback/*', 'api/paprika/*', 'api/bank/agi/*');
+
+            return Limit::perMinute($isWebhook ? 600 : 120)->by(
                 $request->user()?->id ?: $request->ip()
             );
         });

@@ -54,5 +54,4 @@ class AccessEnumsTest extends TestCase
         $this->assertSame(AccessScope::NONE, AccessScope::fromName(0));
         $this->assertNull(AccessScope::fromName('whatever'));
     }
-
 }

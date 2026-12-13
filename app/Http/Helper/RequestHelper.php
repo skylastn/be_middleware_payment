@@ -10,7 +10,10 @@ class RequestHelper
 {
     public static function sendCallback(string $token, array $params, string $urlCallback, bool $throwOnError = false): stdClass
     {
-        Log::info('Sending Request', [$urlCallback, $params, $token]);
+        Log::info('Sending Callback', [
+            'url' => $urlCallback,
+            'payload' => LogHelper::redactSensitiveData($params),
+        ]);
 
         try {
             $response = Http::timeout(30)

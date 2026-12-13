@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Opcodes\LogViewer\Enums\SortingMethod;
 use Opcodes\LogViewer\Enums\SortingOrder;
 use Opcodes\LogViewer\Enums\Theme;
@@ -117,8 +119,8 @@ return [
     */
 
     'api_middleware' => [
-        \Illuminate\Cookie\Middleware\EncryptCookies::class,
-        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        EncryptCookies::class,
+        AddQueuedCookiesToResponse::class,
         'log-viewer.auth',
         AuthorizeLogViewer::class,
     ],

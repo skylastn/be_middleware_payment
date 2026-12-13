@@ -73,7 +73,7 @@ class PaprikaService
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
     {
-        $modeValue = PaymentModeType::fromName($mode)?->value ?? (env('IS_DEFAULT_SANDBOX', false) ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
+        $modeValue = PaymentModeType::fromName($mode)?->value ?? (config('payment.default_sandbox') ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
 
         if (FormatHelper::isNotEmpty($id)) {
             return $this->paymentRepositoryService->getById($id);
@@ -514,9 +514,9 @@ class PaprikaService
         if (FormatHelper::isNotEmpty($request->version) && $request->version == '2') {
             $token = $this->redisService->generatePaymentToken($project->id, $project->value, $order->getReference());
             if (FormatHelper::isNotEmpty($request->paymentMethod)) {
-                $result['link'] = env('PAYMENT_URL').'/detailpayment?token='.$token.'&reference='.$order->getReference();
+                $result['link'] = config('payment.url').'/detailpayment?token='.$token.'&reference='.$order->getReference();
             } else {
-                $result['link'] = env('PAYMENT_URL').'/home?token='.$token.'&reference='.$order->getReference();
+                $result['link'] = config('payment.url').'/home?token='.$token.'&reference='.$order->getReference();
             }
         }
         $result['result'] = $responseData;
@@ -667,7 +667,7 @@ class PaprikaService
         $result['link'] = $vaNumber;
         if (FormatHelper::isNotEmpty($request->version) && $request->version == '2') {
             $token = $this->redisService->generatePaymentToken($project->id, $project->value, $order->getReference());
-            $result['link'] = env('PAYMENT_URL').'/detailpayment?token='.$token.'&reference='.$order->getReference();
+            $result['link'] = config('payment.url').'/detailpayment?token='.$token.'&reference='.$order->getReference();
         }
         $result['result'] = $responseData;
         $result['message'] = $msg;

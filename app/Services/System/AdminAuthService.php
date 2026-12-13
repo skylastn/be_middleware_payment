@@ -40,11 +40,11 @@ class AdminAuthService
         $user = $this->userRepository->findByEmail($email);
         if (! $user || ! $user->canAccessBackoffice()) {
             throw ValidationException::withMessages([
-                'email' => ['This email is not registered for backoffice access.'],
+                'email' => ['Unable to start a login for this email address.'],
             ]);
         }
 
-        $cooldownSeconds = max(0, (int) env('ADMIN_OTP_RESEND_COOLDOWN_SECONDS', 60));
+        $cooldownSeconds = max(0, (int) config('backoffice.otp.resend_cooldown_seconds'));
         $remaining = $this->otpRepository->resendCooldownRemaining($email, $purpose, $cooldownSeconds);
         if ($remaining > 0) {
             throw ValidationException::withMessages([
@@ -52,9 +52,21 @@ class AdminAuthService
             ]);
         }
 
-        $ttlMinutes = max(1, (int) env('ADMIN_OTP_TTL_MINUTES', 10));
+        $maxPerDay = max(0, (int) config('backoffice.otp.max_per_day'));
+        if ($maxPerDay > 0 && $this->otpRepository->dailySendCount($email) >= $maxPerDay) {
+            $minutes = (int) ceil($this->otpRepository->secondsUntilDailyReset($email) / 60);
+
+            throw ValidationException::withMessages([
+                'email' => ["You have reached the limit of {$maxPerDay} login codes per day. Try again in {$minutes} minutes."],
+            ]);
+        }
+
+        $ttlMinutes = max(1, (int) config('backoffice.otp.ttl_minutes'));
         $code = $this->generateCode();
 
+        // Counted only for codes that are really issued, so a rejected request
+        // (unknown email, cooldown) never burns the daily quota.
+        $this->otpRepository->incrementDailySendCount($email);
         $this->otpRepository->put($email, $purpose, Hash::make($code), $ttlMinutes * 60);
 
         SendAdminOtpMail::dispatch($email, $code, $ttlMinutes)->afterCommit();
@@ -66,7 +78,7 @@ class AdminAuthService
         ];
 
         // Local/testing only: expose the code to ease development without a mail server.
-        if (app()->environment(['local', 'testing']) && env('ADMIN_OTP_EXPOSE_CODE', false)) {
+        if (app()->environment(['local', 'testing']) && config('backoffice.otp.expose_code')) {
             $response['code'] = $code;
         }
 
@@ -112,7 +124,7 @@ class AdminAuthService
             $this->otpRepository->consume($email, $purpose);
 
             throw ValidationException::withMessages([
-                'email' => ['This email is not registered for backoffice access.'],
+                'email' => ['Unable to complete a login for this email address.'],
             ]);
         }
 
@@ -133,7 +145,7 @@ class AdminAuthService
 
         // Hard session lifetime: after this the token stops authorizing and
         // Sanctum returns 401, so a stolen token is only useful for this window.
-        $ttlMinutes = max(1, (int) env('BACKOFFICE_TOKEN_TTL_MINUTES', 2880));
+        $ttlMinutes = max(1, (int) config('backoffice.token.ttl_minutes'));
         $expiration = now()->addMinutes($ttlMinutes);
 
         $token = $user->createToken('backoffice', ['*'], $expiration)->plainTextToken;

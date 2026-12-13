@@ -3,6 +3,7 @@
 namespace App\Services\Payment;
 
 use App\Enums\ProjectSlug;
+use App\Http\Helper\PaginationHelper;
 use App\Interface\RedisServiceInterface;
 use App\Model\Entity\Order;
 use App\Model\Entity\PaymentCategory;
@@ -95,7 +96,7 @@ class PaymentService
 
     public function getPaginatedPaymentCategory(Request $request): LengthAwarePaginator
     {
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
+        $perPage = PaginationHelper::perPage($request);
         $search = $request->query('search');
 
         return $this->paymentCategories->latestPaginated($perPage, $search);
@@ -167,7 +168,7 @@ class PaymentService
 
     public function getPaginatedPaymentMethod(Request $request): LengthAwarePaginator
     {
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
+        $perPage = PaginationHelper::perPage($request);
         $search = $request->query('search');
         $gatewayId = $request->query('payment_gateway_id', $request->query('paymentGatewayId'));
         $gatewayKey = $request->query('payment_gateway_key', $request->query('paymentGatewayKey', $request->query('from')));
@@ -206,15 +207,23 @@ class PaymentService
                 $imageParts = explode(';base64,', $data['image']);
                 if (count($imageParts) === 2) {
                     $header = strtolower($imageParts[0]);
-                    $imageType = 'png';
                     if (Str::contains($header, 'svg')) {
-                        $imageType = 'svg';
-                    } elseif (Str::contains($header, ['jpeg', 'jpg'])) {
-                        $imageType = 'jpg';
-                    } elseif (Str::contains($header, 'webp')) {
-                        $imageType = 'webp';
+                        throw new Exception('SVG images are not allowed. Use PNG, JPG or WebP.');
                     }
-                    $imageBase64 = base64_decode($imageParts[1]);
+
+                    $imageBase64 = base64_decode($imageParts[1], true);
+                    if ($imageBase64 === false) {
+                        throw new Exception('Invalid image data.');
+                    }
+
+                    // Trust the decoded bytes, not the client supplied MIME prefix.
+                    $imageType = match (@getimagesizefromstring($imageBase64)[2] ?? null) {
+                        IMAGETYPE_JPEG => 'jpg',
+                        IMAGETYPE_PNG => 'png',
+                        IMAGETYPE_WEBP => 'webp',
+                        default => throw new Exception('Unsupported image format. Use PNG, JPG or WebP.'),
+                    };
+
                     $fileName = 'payment-methods/'.uniqid('pm_').'.'.$imageType;
                     Storage::disk('public')->put($fileName, $imageBase64);
                     $data['image'] = $fileName;
@@ -293,7 +302,7 @@ class PaymentService
 
     public function getPaginatedPaymentGateway(Request $request): LengthAwarePaginator
     {
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
+        $perPage = PaginationHelper::perPage($request);
         $search = $request->query('search');
 
         return $this->paymentGateways->latestPaginated($perPage, $search);
@@ -331,7 +340,7 @@ class PaymentService
 
     public function getPaginatedPaymentRepository(Request $request, ?array $allowedIds = null): LengthAwarePaginator
     {
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
+        $perPage = PaginationHelper::perPage($request);
         $search = $request->query('search');
         $mode = $request->query('mode');
 
@@ -370,7 +379,7 @@ class PaymentService
 
     public function getPaginatedSetting(Request $request): LengthAwarePaginator
     {
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
+        $perPage = PaginationHelper::perPage($request);
         $search = $request->query('search');
 
         return $this->settings->latestPaginated($perPage, $search);
@@ -438,7 +447,7 @@ class PaymentService
                 'slug' => $slug->value,
                 'key' => 'test_key',
                 'secure' => 'test_secure',
-                'callback' => env('APP_URL', 'http://localhost:8000').'/api/callback/'.$slug->value,
+                'callback' => config('app.url').'/api/callback/'.$slug->value,
                 'value' => 'test_project_token_system',
             ]
         );
@@ -476,8 +485,8 @@ class PaymentService
             'customerVaName' => $customerName,
             'currency' => $currency,
             'mode' => $mode,
-            'returnUrl' => $params['returnUrl'] ?? $params['return_url'] ?? (env('APP_URL', 'http://localhost:8000').'/admin/payment-repositories'),
-            'callbackUrl' => env('APP_URL', 'http://localhost:8000').'/api/callback/'.$slug->value,
+            'returnUrl' => $params['returnUrl'] ?? $params['return_url'] ?? (config('app.url').'/admin/payment-repositories'),
+            'callbackUrl' => config('app.url').'/api/callback/'.$slug->value,
             'expiryPeriod' => 60,
             'version' => $version,
         ];

@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\PaymentModeType;
+use App\Enums\ProjectSlug;
 use App\Enums\UserRole;
+use App\Model\Entity\Order;
 use App\Model\Entity\PaymentGateway;
 use App\Model\Entity\PaymentRepository;
 use App\Model\Entity\Project;
 use App\Model\Entity\User;
+use Database\Seeders\PaymentRepoSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
@@ -17,8 +20,11 @@ use Tests\Support\PaymentTestCase;
 class PaymentRepositoryTest extends PaymentTestCase
 {
     private User $admin;
+
     private PaymentGateway $gateway;
+
     private PaymentRepository $repo;
+
     private string $privateKeyPem;
 
     protected function setUp(): void
@@ -27,7 +33,7 @@ class PaymentRepositoryTest extends PaymentTestCase
 
         $this->admin = User::create([
             'name' => 'Admin Test',
-            'email' => 'admin-test-' . uniqid() . '@example.com',
+            'email' => 'admin-test-'.uniqid().'@example.com',
             'password' => Hash::make('password'),
             'role' => UserRole::ADMIN,
         ]);
@@ -47,7 +53,7 @@ class PaymentRepositoryTest extends PaymentTestCase
 
         $this->repo = PaymentRepository::create([
             'payment_gateway_id' => $this->gateway->id,
-            'key' => 'paprika_feat_' . uniqid(),
+            'key' => 'paprika_feat_'.uniqid(),
             'mode' => PaymentModeType::sandbox->value,
             'value' => [
                 'api_key_paprika' => 'test-api-key',
@@ -59,12 +65,12 @@ class PaymentRepositoryTest extends PaymentTestCase
             ],
         ]);
 
-        \App\Model\Entity\Order::where('reference', 'like', 'TEST-%')->forceDelete();
+        Order::where('reference', 'like', 'TEST-%')->forceDelete();
     }
 
     protected function tearDown(): void
     {
-        \App\Model\Entity\Order::where('reference', 'like', 'TEST-%')->forceDelete();
+        Order::where('reference', 'like', 'TEST-%')->forceDelete();
 
         if ($this->repo && $this->repo->exists) {
             $this->repo->forceDelete();
@@ -125,7 +131,7 @@ class PaymentRepositoryTest extends PaymentTestCase
 
     public function test_merchant_cannot_show_or_update_payment_repository(): void
     {
-        $token = 'test-merchant-token-' . uniqid();
+        $token = 'test-merchant-token-'.uniqid();
         $project = Project::create([
             'name' => 'Test Project',
             'type' => 'TEST',
@@ -133,7 +139,7 @@ class PaymentRepositoryTest extends PaymentTestCase
             'secure' => 'test_secure',
             'value' => $token,
             'callback' => 'https://example.com/callback',
-            'slug' => \App\Enums\ProjectSlug::STRIPE,
+            'slug' => ProjectSlug::STRIPE,
         ]);
 
         $showResponse = $this->withHeader('Token', $token)
@@ -158,7 +164,7 @@ class PaymentRepositoryTest extends PaymentTestCase
 
     public function test_payment_repo_seeder_seeds_bank_agi_repositories(): void
     {
-        $this->seed(\Database\Seeders\PaymentRepoSeeder::class);
+        $this->seed(PaymentRepoSeeder::class);
 
         $gateway = PaymentGateway::where('key', 'bank_agi')->first();
         $this->assertNotNull($gateway);

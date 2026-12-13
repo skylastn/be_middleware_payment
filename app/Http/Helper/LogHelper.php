@@ -12,40 +12,36 @@ class LogHelper
         'authorization',
         'token',
         'accesstoken',
+        'access_token',
+        'password',
+        'secret',
+        'secretkey',
+        'clientsecret',
+        'clientkey',
+        'serverkey',
+        'webhooksecret',
+        'apikey',
+        'apisecret',
+        'signature',
+        'onkey',
+        'ontoken',
+        'onsignature',
+        'xsignature',
+        'xpartnerid',
+        'xexternalid',
         'client_secret',
         'bank_client_secret',
         'private_key',
-        'x_signature',
-        'x-signature',
-        // 'password',
-        // 'card_number',
-        // 'cardnumber',
-        // 'number',
-        // 'cvv',
-        // 'cvc',
-        // 'card_cvc',
-        // 'card_cvv',
-        // 'token',
-        // 'secret',
-        // 'stripe_secretkey',
-        // 'stripe_webhooksecret',
-        // 'midtrans_serverkey',
-        // 'midtrans_clientkey',
-        // 'spnpay_secretkey',
-        // 'spnpay_token',
-        // 'xendit_secretkey',
-        // 'xendit_publickey',
-        // 'xendit_tokencallback',
-        // 'duitku_mk',
-        // 'duitku_mc',
-        // 'authorization',
-        // 'api_secret',
-        // 'api_key',
-        // 'x-signature',
-        // 'x-partner-id',
-        // 'signature',
-        // 'client_secret',
-        // 'client_key',
+        'duitku_mk',
+        'duitku_mc',
+        'spnpay_secretkey',
+        'spnpay_token',
+        'xendit_secretkey',
+        'xendit_tokencallback',
+        'midtrans_serverkey',
+        'stripe_secretkey',
+        'stripe_webhooksecret',
+        'api_secret_paprika',
     ];
 
     public static function sendErrorLog(
@@ -117,7 +113,7 @@ class LogHelper
         if (is_array($data)) {
             $cleaned = [];
             foreach ($data as $key => $value) {
-                if (is_string($key) && in_array(strtolower($key), self::SENSITIVE_KEYS, true)) {
+                if (is_string($key) && self::isSensitiveKey($key)) {
                     $cleaned[$key] = '***REDACTED***';
                 } else {
                     $cleaned[$key] = self::redactSensitiveData($value);
@@ -133,14 +129,42 @@ class LogHelper
             return (object) self::redactSensitiveData($array);
         }
 
-        if (is_string($data) && (str_starts_with(trim($data), '{') || str_starts_with(trim($data), '['))) {
-            $decoded = json_decode($data, true);
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                return json_encode(self::redactSensitiveData($decoded));
+        if (is_string($data)) {
+            $trimmed = trim($data);
+
+            if (str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+                $decoded = json_decode($data, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    return json_encode(self::redactSensitiveData($decoded));
+                }
+            }
+
+            // Gateways log headers as pre-formatted "Name: value" strings, which
+            // key-based redaction cannot see.
+            if (preg_match('/^([A-Za-z0-9_.-]+)\s*[:=]\s*(.+)$/s', $trimmed, $matches) === 1
+                && self::isSensitiveKey($matches[1])) {
+                return $matches[1].': ***REDACTED***';
             }
         }
 
         return $data;
+    }
+
+    /**
+     * Compare keys ignoring case and -/_/. separators so that on-signature,
+     * on_signature and On-Signature all match the same entry.
+     */
+    private static function isSensitiveKey(string $key): bool
+    {
+        $normalized = str_replace(['-', '_', '.', ' '], '', strtolower($key));
+
+        foreach (self::SENSITIVE_KEYS as $sensitive) {
+            if (str_replace(['-', '_', '.', ' '], '', $sensitive) === $normalized) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function getClientIP(): string

@@ -7,6 +7,7 @@ use App\Http\Helper\LogHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Model\Request\Project\CreateProjectRequest;
 use App\Model\Request\Project\UpdateProjectRequest;
+use App\Model\Response\Project\ProjectResource;
 use App\Services\System\AccessService;
 use App\Services\System\ProjectService;
 use Exception;
@@ -29,10 +30,16 @@ class ProjectController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            return ResponseHelper::formatPagination($this->projectService->getListProject(
+            $projects = $this->projectService->getListProject(
                 $request,
                 $this->accessService->allowedProjectIds($request->user())
+            );
+            $includeCredentials = (bool) $request->user()?->isAdmin();
+            $projects->setCollection($projects->getCollection()->map(
+                fn ($project) => new ProjectResource($project, $includeCredentials)
             ));
+
+            return ResponseHelper::formatPagination($projects);
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
             if (stripos($ex->getMessage(), 'unauthorized') !== false) {
@@ -51,7 +58,9 @@ class ProjectController extends Controller
                 return ResponseHelper::failedResponse('Project not found', 'Project not found', 404);
             }
 
-            return ResponseHelper::successResponse($project);
+            return ResponseHelper::successResponse(
+                new ProjectResource($project, (bool) $request->user()?->isAdmin())
+            );
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
             if (stripos($ex->getMessage(), 'unauthorized') !== false) {
@@ -67,7 +76,10 @@ class ProjectController extends Controller
         try {
             $insert = $this->projectService->createWithLog($request);
 
-            return ResponseHelper::successResponse($insert, 'Success Create Project');
+            return ResponseHelper::successResponse(
+                new ProjectResource($insert, (bool) $request->user()?->isAdmin()),
+                'Success Create Project'
+            );
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
 
@@ -83,7 +95,9 @@ class ProjectController extends Controller
             $project = $this->projectService->update($request, $id);
             DB::commit();
 
-            return ResponseHelper::successResponse($project);
+            return ResponseHelper::successResponse(
+                new ProjectResource($project, (bool) $request->user()?->isAdmin())
+            );
         } catch (Exception $ex) {
             DB::rollback();
             LogHelper::sendErrorLog($ex);
@@ -99,7 +113,9 @@ class ProjectController extends Controller
             $project = $this->projectService->delete($id);
             DB::commit();
 
-            return ResponseHelper::successResponse($project);
+            return ResponseHelper::successResponse(
+                new ProjectResource($project, (bool) request()->user()?->isAdmin())
+            );
         } catch (Exception $ex) {
             DB::rollback();
             LogHelper::sendErrorLog($ex);

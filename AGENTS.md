@@ -79,11 +79,15 @@ Routes -> Controllers -> Services -> Repositories -> Eloquent Models
 - Admin routes: `auth:sanctum` + `admin` middleware.
 - Backoffice access control: `auth:sanctum` + `access:{resource}` (alias `EnsureResourceAccess`). Admins bypass; other users get permissions from their single `access_role_id` sub-role (`AccessResource` enum: dashboard, order, project, payment_gateway, repository, payment_method, payment_category, uat, queue, gateway_history, log, setting). Use `access:{resource}:write` for mutations.
 - Data scoping: `AccessService` resolves allowed repository/project ids; order queries follow the repository grant. Services must call `AccessService`, never read `access_role_permissions` directly.
-- Admin login uses email OTP (`POST /api/login/request-otp`, `POST /api/login/verify-otp`) backed by Redis; there is no password login.
+- Admin login uses email OTP (`POST /api/login/request-otp`, `POST /api/login/verify-otp`) backed by Redis. There is NO password login: the web `POST /login` route and `Web\AuthController` were removed. The OTP error message is deliberately generic so it does not reveal whether an email is registered.
 - Merchant API auth: project-specific `Token` header (matched against `projects.value`).
-- Payment creation auth: `PAYMENT_APP_KEY` header.
-- Sanctum tokens do not expire (`expiration: null` in config/sanctum.php).
-- Log-viewer auth: `log-viewer.auth` middleware (supports bearer, query, or cookie token).
+- Payment creation (`POST /api/payment/createPayment`) is guarded by `project.auth` (the merchant `Token` header). `PAYMENT_APP_KEY` exists in the env templates but is not enforced anywhere; treat it as legacy.
+- Sanctum tokens expire: `config/sanctum.php` falls back to `SANCTUM_EXPIRATION_MINUTES` (default 2880) and backoffice tokens pass an explicit `expires_at`.
+- Gateway credentials (`payment_repositories.value`) and merchant project tokens (`projects.key`/`secure`/`value`) are admin-only in API responses; `Project` hides them at the model level, `ProjectResource`/`PaymentRepositoryResource` re-add them only for admins.
+- Webhooks must fail closed: SPNPay and Duitku reject a callback when credentials are unconfigured or the signature is missing/invalid (see `WebhookSignatureEnforcementTest`).
+- Never read `env()` outside `config/`: the container runs `php artisan config:cache`. Use `config('backoffice.*')` and `config('payment.*')` instead.
+- All paginated endpoints clamp `per_page` through `App\Http\Helper\PaginationHelper` (max 100).
+- Log-viewer auth: `log-viewer.auth` middleware (bearer header or `log_viewer_token` cookie only — the query-string token was removed) plus the `viewLogViewer` gate, which requires an admin.
 
 ### Frontend
 

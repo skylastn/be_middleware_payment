@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Helper\LogHelper;
+use App\Http\Helper\PaginationHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Model\Request\User\SaveUserRequest;
 use App\Model\Response\User\UserAdminResource;
@@ -22,7 +23,7 @@ class UserController extends Controller
         $users = $this->service->list(
             $request->query('search'),
             $request->query('role'),
-            (int) ($request->query('per_page', $request->query('perPage', 10)))
+            PaginationHelper::perPage($request)
         );
         $users->setCollection($users->getCollection()->map(fn ($user) => new UserAdminResource($user)));
 

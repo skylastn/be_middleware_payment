@@ -16,8 +16,11 @@ use Tests\TestCase;
 class PaprikaVATest extends TestCase
 {
     private PaymentGateway $gateway;
+
     private PaymentRepository $repo;
+
     private Project $project;
+
     private array $createdMethodIds = [];
 
     protected function setUp(): void
@@ -32,7 +35,7 @@ class PaprikaVATest extends TestCase
 
         $this->repo = PaymentRepository::create([
             'payment_gateway_id' => $this->gateway->id,
-            'key' => 'paprika_sandbox_va_' . uniqid(),
+            'key' => 'paprika_sandbox_va_'.uniqid(),
             'mode' => PaymentModeType::sandbox->value,
             'value' => [
                 'api_key_paprika' => 'test-client-key-va',
@@ -86,6 +89,7 @@ class PaprikaVATest extends TestCase
         ];
         $res = openssl_pkey_new($config);
         openssl_pkey_export($res, $privKey);
+
         return $privKey;
     }
 

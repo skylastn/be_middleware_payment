@@ -1,9 +1,16 @@
 <?php
 
+use App\Http\Middleware\AuthenticateClientPaymentToken;
+use App\Http\Middleware\AuthenticateProjectToken;
+use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\EnsureResourceAccess;
+use App\Http\Middleware\LogViewerTokenAuth;
+use App\Providers\TelescopeServiceProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,18 +23,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
 
         $middleware->alias([
-            'admin' => \App\Http\Middleware\EnsureAdminRole::class,
-            'access' => \App\Http\Middleware\EnsureResourceAccess::class,
-            'project.auth' => \App\Http\Middleware\AuthenticateProjectToken::class,
-            'client.token.auth' => \App\Http\Middleware\AuthenticateClientPaymentToken::class,
-            'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
-            'log-viewer.auth' => \App\Http\Middleware\LogViewerTokenAuth::class,
+            'admin' => EnsureAdminRole::class,
+            'access' => EnsureResourceAccess::class,
+            'project.auth' => AuthenticateProjectToken::class,
+            'client.token.auth' => AuthenticateClientPaymentToken::class,
+            'throttle' => ThrottleRequests::class,
+            'log-viewer.auth' => LogViewerTokenAuth::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //
     })
     ->withProviders([
-        \App\Providers\TelescopeServiceProvider::class,
+        TelescopeServiceProvider::class,
     ])
     ->create();

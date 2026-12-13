@@ -2,15 +2,16 @@
 
 namespace Database\Factories;
 
+use App\Model\Entity\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Model\Entity\User>
+ * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    protected $model = \App\Model\Entity\User::class;
+    protected $model = User::class;
 
     /**
      * Define the model's default state.
@@ -30,8 +31,6 @@ class UserFactory extends Factory
 
     /**
      * Indicate that the model's email address should be unverified.
-     *
-     * @return static
      */
     public function unverified(): static
     {

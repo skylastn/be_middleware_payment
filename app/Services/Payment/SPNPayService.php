@@ -44,7 +44,7 @@ class SPNPayService
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
     {
-        $modeValue = PaymentModeType::fromName($mode)?->value ?? (env('IS_DEFAULT_SANDBOX', false) ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
+        $modeValue = PaymentModeType::fromName($mode)?->value ?? (config('payment.default_sandbox') ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
         if (FormatHelper::isNotEmpty($id)) {
             return $this->paymentRepositoryService->getById($id);
         }
@@ -67,9 +67,9 @@ class SPNPayService
         $req['name'] = $customerName ?: ($request->customerVaName ?? $request->name ?? null);
         $token = $this->redisService->generatePaymentToken($project->id, $project->value, $req['reference']);
         if (FormatHelper::isNotEmpty($request->paymentMethod)) {
-            $paymentUrl = env('PAYMENT_URL').'/detailpayment?token='.$token.'&reference='.$req['reference'];
+            $paymentUrl = config('payment.url').'/detailpayment?token='.$token.'&reference='.$req['reference'];
         } else {
-            $paymentUrl = env('PAYMENT_URL').'/home?token='.$token.'&reference='.$req['reference'];
+            $paymentUrl = config('payment.url').'/home?token='.$token.'&reference='.$req['reference'];
         }
         $req['url'] = $paymentUrl;
         $req['return_url'] = $request->returnUrl ?? $request->return_url ?? $project->callback;
@@ -91,7 +91,7 @@ class SPNPayService
         }
         $params['viewName'] = $userName;
         $params['additionalInfo'] = [
-            'callback' => env('APP_URL').'/api/payment/callbackSPNPay',
+            'callback' => config('app.url').'/api/payment/callbackSPNPay',
         ];
 
         $req['request'] = json_encode($params);
@@ -143,7 +143,7 @@ class SPNPayService
         $params['expiryMinutes'] = $requestOrder->expiryMinutes;
         $params['viewName'] = $requestOrder->viewName;
         $params['additionalInfo'] = [
-            'callback' => env('APP_URL').'/api/payment/callbackSPNPay',
+            'callback' => config('app.url').'/api/payment/callbackSPNPay',
         ];
         $order->setRequest(json_encode($params));
         $order->setPaymentMethod($request->paymentMethod ?? '');
@@ -250,27 +250,49 @@ class SPNPayService
         }
         $order = $this->orderService->findOrFailCustom($order->id);
 
+        $currentStatus = $order->getStatus();
+        if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
+            LogHelper::sendLog('callback_spnpay_idempotent', [
+                'reference' => $order->getReference(),
+                'status' => $currentStatus->value,
+            ]);
+
+            return $order;
+        }
+
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
-        if (FormatHelper::isNotEmpty($paymentRepo)) {
-            $secretKey = (string) ($paymentRepo->getValue()['spnpay_secretkey'] ?? '');
-            $token = (string) ($paymentRepo->getValue()['spnpay_token'] ?? '');
-            $incomingSignature = (string) (
-                $request->header('On-Signature')
-                ?? $request->header('on-signature')
-                ?? $request->header('Signature')
-                ?? $request->header('signature')
-                ?? ''
-            );
+        if (! FormatHelper::isNotEmpty($paymentRepo)) {
+            throw new Exception('Payment Repository not found', 403);
+        }
 
-            if (! empty($secretKey) && ! empty($token) && ! empty($incomingSignature)) {
-                $rawContent = $request->getContent();
-                $expectedSig1 = hash_hmac('sha512', $secretKey.$rawContent, $token);
-                $expectedSig2 = hash_hmac('sha512', $secretKey.json_encode($request->all()), $token);
+        $repoValue = $paymentRepo->getValue() ?? [];
+        $secretKey = (string) ($repoValue['spnpay_secretkey'] ?? '');
+        $token = (string) ($repoValue['spnpay_token'] ?? '');
 
-                if (! hash_equals($expectedSig1, $incomingSignature) && ! hash_equals($expectedSig2, $incomingSignature)) {
-                    throw new Exception('Invalid SPNPay callback signature', 403);
-                }
-            }
+        // Fail closed: an unconfigured callback must never be trusted, and an
+        // unsigned body must never be accepted.
+        if ($secretKey === '' || $token === '') {
+            throw new Exception('SPNPay callback verification is not configured', 500);
+        }
+
+        $incomingSignature = (string) (
+            $request->header('On-Signature')
+            ?? $request->header('on-signature')
+            ?? $request->header('Signature')
+            ?? $request->header('signature')
+            ?? ''
+        );
+
+        if ($incomingSignature === '') {
+            throw new Exception('Missing SPNPay callback signature', 403);
+        }
+
+        $rawContent = $request->getContent();
+        $expectedSig1 = hash_hmac('sha512', $secretKey.$rawContent, $token);
+        $expectedSig2 = hash_hmac('sha512', $secretKey.json_encode($request->all()), $token);
+
+        if (! hash_equals($expectedSig1, $incomingSignature) && ! hash_equals($expectedSig2, $incomingSignature)) {
+            throw new Exception('Invalid SPNPay callback signature', 403);
         }
 
         $resultCode = '00';

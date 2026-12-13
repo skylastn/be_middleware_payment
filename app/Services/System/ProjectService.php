@@ -3,6 +3,8 @@
 namespace App\Services\System;
 
 use App\Enums\ProjectSlug;
+use App\Http\Helper\PaginationHelper;
+use App\Interface\RedisServiceInterface;
 use App\Model\Entity\Project;
 use App\Model\Response\Project\ProjectLogResource;
 use App\Repository\System\ProjectRepository;
@@ -17,7 +19,10 @@ use Illuminate\Validation\ValidationException;
 
 class ProjectService
 {
-    public function __construct(private ProjectRepository $projects) {}
+    public function __construct(
+        private ProjectRepository $projects,
+        private RedisServiceInterface $redisService,
+    ) {}
 
     public function checkKey(): Project
     {
@@ -38,7 +43,7 @@ class ProjectService
     {
         $search = $request->query('search');
         $slug = $request->query('slug');
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 10)));
+        $perPage = PaginationHelper::perPage($request);
 
         return $this->projects->latestPaginated($perPage, $search, $slug, $allowedIds);
     }
@@ -132,7 +137,7 @@ class ProjectService
         ]);
 
         if ($oldValue) {
-            Cache::forget('project:token:'.hash('sha256', $oldValue));
+            $this->forgetProjectTokenCache($oldValue);
         }
 
         return $updated;
@@ -145,7 +150,7 @@ class ProjectService
         $key = $request->query('key');
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
-        $perPage = (int) ($request->query('per_page', $request->query('perPage', 20)));
+        $perPage = PaginationHelper::perPage($request, 20);
 
         $paginator = $this->projects->getProjectLogs($project->id, $perPage, $search, $key, $dateFrom, $dateTo);
 
@@ -172,7 +177,7 @@ class ProjectService
         $this->projects->delete($project);
 
         if ($project->getValue()) {
-            Cache::forget('project:token:'.hash('sha256', $project->getValue()));
+            $this->forgetProjectTokenCache($project->getValue());
         }
 
         return $project;
@@ -220,5 +225,22 @@ class ProjectService
         }
 
         return $data;
+    }
+
+    /**
+     * AuthenticateProjectToken caches the token in Redis directly, so clearing
+     * only the default cache store would leave a rotated token alive for up to
+     * an hour.
+     */
+    private function forgetProjectTokenCache(?string $value): void
+    {
+        if ($value === null || $value === '') {
+            return;
+        }
+
+        $key = 'project:token:'.hash('sha256', $value);
+
+        $this->redisService->del($key);
+        Cache::forget($key);
     }
 }

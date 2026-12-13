@@ -148,7 +148,7 @@ class PaymentMethodSeeder extends Seeder
                     ['key' => $gatewayKey],
                     [
                         'name' => ucfirst($gatewayKey),
-                        'description' => ucfirst($gatewayKey) . ' Gateway',
+                        'description' => ucfirst($gatewayKey).' Gateway',
                     ]
                 );
                 $gateways->put($gatewayKey, $gateway);

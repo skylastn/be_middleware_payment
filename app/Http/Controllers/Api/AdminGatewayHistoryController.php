@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Helper\LogHelper;
+use App\Http\Helper\PaginationHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Model\Entity\PaymentRepository;
 use App\Services\Payment\GatewayHistoryService;
@@ -31,7 +32,7 @@ class AdminGatewayHistoryController extends Controller
             }
 
             $filters = [
-                'limit' => (int) ($request->query('per_page', $request->query('perPage', 10))),
+                'limit' => PaginationHelper::perPage($request),
                 'page' => (int) ($request->query('page', 1)),
                 'start_date' => $request->query('start_date') ?: $request->query('startDate'),
                 'end_date' => $request->query('end_date') ?: $request->query('endDate'),

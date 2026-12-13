@@ -9,11 +9,18 @@ use Illuminate\Database\Eloquent\Model;
 
 class Project extends Model
 {
-    use HasFactory, BaseModelTrait;
+    use BaseModelTrait, HasFactory;
 
-    protected $fillable = ['id', "name", 'type', 'key', "secure", "callback", "value", 'slug'];
+    protected $fillable = ['id', 'name', 'type', 'key', 'secure', 'callback', 'value', 'slug'];
+
+    /**
+     * Credentials are excluded from serialization; ProjectResource re-adds them
+     * for admins only.
+     */
+    protected $hidden = ['key', 'secure', 'value'];
+
     protected $casts = [
-        'slug' => ProjectSlug::class
+        'slug' => ProjectSlug::class,
     ];
 
     public function getName(): string

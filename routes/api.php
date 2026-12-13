@@ -74,6 +74,8 @@ Route::middleware('throttle:api')->group(function () {
         });
     });
 
+    // Repository detail on the non-admin prefix, kept for existing clients.
+    // Admin-only: the response contains gateway credentials.
     Route::prefix('payment-repositories')->middleware(['auth:sanctum', 'admin'])->controller(PaymentController::class)->group(function () {
         Route::get('/{id}', 'showPaymentRepository');
         Route::put('/{id}', 'updatePaymentRepository');
@@ -238,10 +240,10 @@ Route::middleware('throttle:api')->group(function () {
             Route::prefix('payment-repositories')->middleware('access:repository')->group(function () {
                 Route::get('/', [PaymentController::class, 'getPaymentRepository']);
                 Route::get('/{id}', [PaymentController::class, 'showPaymentRepository']);
-                Route::put('/{id}', [PaymentController::class, 'updatePaymentRepository'])->middleware('access:repository:write');
                 Route::post('/{id}/test-order', [PaymentController::class, 'testOrder'])->middleware('access:repository:write');
                 Route::middleware('admin')->group(function (): void {
                     Route::post('/create', [PaymentController::class, 'createPaymentRepository']);
+                    Route::put('/{id}', [PaymentController::class, 'updatePaymentRepository']);
                     Route::delete('/{id}', [PaymentController::class, 'deletePaymentRepository']);
                 });
             });

@@ -34,11 +34,11 @@ class TestQueueJob implements ShouldQueue
      */
     public function handle(): void
     {
-        Log::info('TestQueueJob START: ' . $this->message . ' | time=' . now()->toDateTimeString());
+        Log::info('TestQueueJob START: '.$this->message.' | time='.now()->toDateTimeString());
 
         // Simulate some processing work so you can observe it is async
         sleep(2);
 
-        Log::info('TestQueueJob COMPLETED: ' . $this->message . ' | time=' . now()->toDateTimeString());
+        Log::info('TestQueueJob COMPLETED: '.$this->message.' | time='.now()->toDateTimeString());
     }
 }

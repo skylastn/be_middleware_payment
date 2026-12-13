@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\ProjectSlug;
 use App\Http\Controllers\Controller;
 use App\Http\Helper\LogHelper;
+use App\Http\Helper\PaginationHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Model\Entity\Order;
 use App\Model\Entity\PaymentRepository;
@@ -225,7 +226,7 @@ class UatTestController extends Controller
 
     public function listOrders(Request $request): JsonResponse
     {
-        $rows = $this->orders->latestByTypeWithoutEagerLoads('TEST', (int) $request->query('per_page', 20))
+        $rows = $this->orders->latestByTypeWithoutEagerLoads('TEST', PaginationHelper::perPage($request, 20))
             ->map(fn (Order $o) => [
                 'reference' => $o->getReference(),
                 'bill_number' => $o->getGatewayBillNumber(),
@@ -294,7 +295,7 @@ class UatTestController extends Controller
                 'slug' => ProjectSlug::BANK_AGI->value,
                 'key' => 'test_key',
                 'secure' => 'test_secure',
-                'callback' => env('APP_URL', 'http://localhost:8000').'/api/callback/'.ProjectSlug::BANK_AGI->value,
+                'callback' => config('app.url').'/api/callback/'.ProjectSlug::BANK_AGI->value,
                 'value' => 'test_project_token_system',
             ]
         );

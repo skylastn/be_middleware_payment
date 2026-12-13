@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Helper\LogHelper;
+use App\Http\Helper\PaginationHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Services\System\QueueMonitorService;
 use Exception;
@@ -37,7 +38,7 @@ class AdminQueueController extends Controller
         try {
             $type = $request->query('type', 'all');
             $page = (int) $request->query('page', 1);
-            $perPage = (int) $request->query('per_page', 20);
+            $perPage = PaginationHelper::perPage($request, 20);
 
             $jobs = $this->queueService->getActiveJobs($type, $perPage, $page);
 
@@ -53,7 +54,7 @@ class AdminQueueController extends Controller
     {
         try {
             $page = (int) $request->query('page', 1);
-            $perPage = (int) $request->query('per_page', 20);
+            $perPage = PaginationHelper::perPage($request, 20);
             $search = $request->query('search');
 
             $jobs = $this->queueService->getFailedJobs($perPage, $page, $search);

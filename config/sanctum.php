@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Laravel\Sanctum\Sanctum;
 
 return [
@@ -46,7 +48,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Minutes. Per-token lifetimes are still passed explicitly on creation;
+    // this is the fallback that stops a leaked token from living forever.
+    'expiration' => env('SANCTUM_EXPIRATION_MINUTES', 2880),
 
     /*
     |--------------------------------------------------------------------------
@@ -60,8 +64,8 @@ return [
     */
 
     'middleware' => [
-        'verify_csrf_token' => App\Http\Middleware\VerifyCsrfToken::class,
-        'encrypt_cookies' => App\Http\Middleware\EncryptCookies::class,
+        'verify_csrf_token' => VerifyCsrfToken::class,
+        'encrypt_cookies' => EncryptCookies::class,
     ],
 
 ];

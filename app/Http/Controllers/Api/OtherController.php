@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-
 use App\Http\Helper\LogHelper;
 use App\Http\Helper\ResponseHelper;
 use App\Services\Payment\DuitkuService;
@@ -15,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 class OtherController extends Controller
 {
     private DuitkuService $duitkuService;
+
     public function __construct(DuitkuService $duitkuService)
     {
         $this->duitkuService = $duitkuService;
@@ -24,9 +24,11 @@ class OtherController extends Controller
     {
         try {
             $result = $this->duitkuService->duitkuEncrpyt($request);
+
             return ResponseHelper::successResponse($result, 'Success Create DuitkuEncrpyt');
         } catch (Exception $ex) {
             LogHelper::sendErrorLog($ex);
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }
@@ -37,10 +39,12 @@ class OtherController extends Controller
             DB::beginTransaction();
             $result = $this->duitkuService->duitkuPaymentSync($request);
             DB::commit();
+
             return ResponseHelper::successResponse($result, 'Success Sync Duitku');
         } catch (Exception $ex) {
             DB::rollBack();
             LogHelper::sendErrorLog($ex);
+
             return ResponseHelper::failedResponse($ex->getMessage(), $ex->getMessage(), 400, $ex->getLine());
         }
     }

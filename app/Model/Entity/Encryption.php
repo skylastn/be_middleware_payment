@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class Encryption extends Model
 {
     use HasFactory;
+
     private string $encryptMethod = 'AES-256-CBC';
     // private string $key;
     // private string $iv;
@@ -22,28 +23,30 @@ class Encryption extends Model
 
     public function encrypt(string $data, string $value): string
     {
-        $project = Project::where("value", $value)->first();
-        if(!isset($project)){
-            return "";
+        $project = Project::where('value', $value)->first();
+        if (! isset($project)) {
+            return '';
         }
         $mykey = $project->key;
         $myiv = $project->secure;
         $key = substr(hash('sha256', $mykey), 0, 32);
         $iv = substr(hash('sha256', $myiv), 0, 16);
+
         return openssl_encrypt($data, $this->encryptMethod, $key, 0, $iv) ?: '';
     }
 
     public function decrypt(string $base64Value, string $value): string
     {
 
-        $project = Project::where("value", $value)->first();
-        if(!isset($project)){
-            return "";
+        $project = Project::where('value', $value)->first();
+        if (! isset($project)) {
+            return '';
         }
         $mykey = $project->key;
         $myiv = $project->secure;
         $key = substr(hash('sha256', $mykey), 0, 32);
         $iv = substr(hash('sha256', $myiv), 0, 16);
+
         return openssl_decrypt($base64Value, $this->encryptMethod, $key, 0, $iv) ?: '';
     }
 }

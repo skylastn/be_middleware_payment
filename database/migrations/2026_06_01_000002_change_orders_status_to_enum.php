@@ -33,5 +33,4 @@ return new class extends Migration
 
         DB::statement('ALTER TABLE orders MODIFY status VARCHAR(10) NULL');
     }
-
 };

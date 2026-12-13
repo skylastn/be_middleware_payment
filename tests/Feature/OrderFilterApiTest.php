@@ -16,6 +16,7 @@ use Tests\TestCase;
 class OrderFilterApiTest extends TestCase
 {
     private Project $project;
+
     private User $admin;
 
     protected function setUp(): void
@@ -29,7 +30,7 @@ class OrderFilterApiTest extends TestCase
                 'slug' => 'duitku',
                 'key' => 'oftkey123',
                 'secure' => 'oftsecure123',
-                'value' => 'oft_token_' . Str::random(32),
+                'value' => 'oft_token_'.Str::random(32),
                 'callback' => 'https://example.com/callback',
             ]
         );

@@ -54,6 +54,10 @@ class CallbackController extends Controller
 
     public function callbackTest(Request $request): JsonResponse
     {
+        if (app()->environment('production')) {
+            abort(404);
+        }
+
         LogHelper::sendLog('Test Callback Received', [
             'method' => $request->method(),
             'body' => $request->all(),

@@ -50,7 +50,7 @@ class DuitkuService
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
     {
-        $modeValue = PaymentModeType::fromName($mode)?->value ?? (env('IS_DEFAULT_SANDBOX', false) ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
+        $modeValue = PaymentModeType::fromName($mode)?->value ?? (config('payment.default_sandbox') ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
         if (FormatHelper::isNotEmpty($id)) {
             return $this->paymentRepositoryService->getById($id);
         }
@@ -63,7 +63,7 @@ class DuitkuService
      */
     public function setEnv(string|PaymentModeType|null $mode, PaymentRepository $paymentRepo): array
     {
-        $modeValue = PaymentModeType::fromName($mode) ?? (env('IS_DEFAULT_SANDBOX', false) ? PaymentModeType::prod : PaymentModeType::sandbox);
+        $modeValue = PaymentModeType::fromName($mode) ?? (config('payment.default_sandbox') ? PaymentModeType::prod : PaymentModeType::sandbox);
         if (! FormatHelper::isNotEmpty($paymentRepo)) {
             throw new Exception('Payment Repository Not Found');
         }
@@ -111,7 +111,7 @@ class DuitkuService
         $customerName = trim(($request->firstName ?? '').' '.($request->lastName ?? ''));
         $req['name'] = $customerName ?: ($request->customerVaName ?? $request->name ?? null);
 
-        $defaultUrl = env('APP_URL').'/api/callback/duitku';
+        $defaultUrl = config('app.url').'/api/callback/duitku';
         $email = $request->email ?? 'admin@ngudek.com'; // your customer email
         $phoneNumber = $request->phone ?? '081512356123'; // your customer phone number (optional)
         $productDetails = $request->productDetails;
@@ -238,9 +238,9 @@ class DuitkuService
         if (FormatHelper::isNotEmpty($request->version) && $request->version == '2') {
             $token = $this->redisService->generatePaymentToken($project->id, $project->value, $order->reference);
             if (FormatHelper::isNotEmpty($request->paymentMethod)) {
-                $result['link'] = env('PAYMENT_URL').'/detailpayment?token='.$token.'&reference='.$order->reference;
+                $result['link'] = config('payment.url').'/detailpayment?token='.$token.'&reference='.$order->reference;
             } else {
-                $result['link'] = env('PAYMENT_URL').'/home?token='.$token.'&reference='.$order->reference;
+                $result['link'] = config('payment.url').'/home?token='.$token.'&reference='.$order->reference;
             }
         }
         $result['result'] = $response;
@@ -304,7 +304,6 @@ class DuitkuService
 
     public function callback(Request $request): Order
     {
-        LogHelper::sendLog('callback', $request->all());
         $now = Carbon::now();
         $dateBefore = date('Y-m-d', strtotime('-1 week'));
         $order = $this->orderService->findRecentByReference($request->merchantOrderId, $dateBefore, $now->toDateTimeString());
@@ -330,6 +329,8 @@ class DuitkuService
             return $order;
         }
 
+        LogHelper::sendLog('callback', $request->all());
+
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
         if (! FormatHelper::isNotEmpty($paymentRepo)) {
             throw new Exception('Payment Repository not found');
@@ -342,11 +343,15 @@ class DuitkuService
         $merchantOrderId = (string) ($request->input('merchantOrderId') ?? '');
         $incomingSig = (string) ($request->input('signature') ?? '');
 
-        if (! empty($apiKey) && ! empty($merchantCode) && ! empty($incomingSig)) {
-            $expectedSig = md5($merchantCode.$amount.$merchantOrderId.$apiKey);
-            if (! hash_equals($expectedSig, $incomingSig)) {
-                throw new Exception('Invalid Duitku callback signature', 403);
-            }
+        // Fail closed: a repository without credentials must not silently skip
+        // signature verification.
+        if ($apiKey === '' || $merchantCode === '') {
+            throw new Exception('Duitku callback verification is not configured', 500);
+        }
+
+        $expectedSig = md5($merchantCode.$amount.$merchantOrderId.$apiKey);
+        if (! hash_equals(strtolower($expectedSig), strtolower($incomingSig))) {
+            throw new Exception('Invalid Duitku callback signature', 403);
         }
 
         $duitkuConfig = $this->setEnv($order->getMode(), $paymentRepo);
@@ -460,7 +465,7 @@ class DuitkuService
 
     public function duitkuEncrpyt(Request $request): array
     {
-        if (! env('APP_DEBUG')) {
+        if (! config('app.debug')) {
             throw new Exception('Apps on Production Mode');
         }
         $dateNow = date('Y-m-d H:i:s');

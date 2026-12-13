@@ -7,7 +7,7 @@ use App\Enums\UserRole;
 use App\Http\Helper\LogHelper;
 use App\Model\Entity\Project;
 use App\Model\Entity\User;
-use Illuminate\Support\Facades\DB;
+use App\Repository\System\ProjectRepository;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
@@ -16,6 +16,7 @@ use Tests\TestCase;
 class ProjectLogsTest extends TestCase
 {
     private User $admin;
+
     private Project $project;
 
     protected function setUp(): void
@@ -24,14 +25,14 @@ class ProjectLogsTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin Logs Test',
-            'email' => 'admin-logs-' . uniqid() . '@example.com',
+            'email' => 'admin-logs-'.uniqid().'@example.com',
             'password' => Hash::make('password'),
             'role' => UserRole::ADMIN,
         ]);
 
         $this->project = Project::create([
             'name' => 'Logs Feature Test Project',
-            'type' => 'LOGS_' . strtoupper(uniqid()),
+            'type' => 'LOGS_'.strtoupper(uniqid()),
             'slug' => ProjectSlug::DUITKU,
             'key' => 'logtestkey',
             'secure' => 'logtestsecure',
@@ -39,7 +40,7 @@ class ProjectLogsTest extends TestCase
             'value' => 'logtesttoken',
         ]);
 
-        (new \App\Repository\System\ProjectRepository())->ensureLogTableExists($this->project->id);
+        (new ProjectRepository)->ensureLogTableExists($this->project->id);
 
         // Insert sample logs using LogHelper
         LogHelper::sendLog('test_event_alpha', ['order_id' => 'ORD-101', 'amount' => 50000], (string) $this->project->id, 'key_alpha');
@@ -50,8 +51,8 @@ class ProjectLogsTest extends TestCase
     protected function tearDown(): void
     {
         if (isset($this->project) && $this->project->exists) {
-            Schema::dropIfExists('z__log__' . $this->project->id);
-            Schema::dropIfExists('log__' . $this->project->id);
+            Schema::dropIfExists('z__log__'.$this->project->id);
+            Schema::dropIfExists('log__'.$this->project->id);
             $this->project->forceDelete();
         }
 

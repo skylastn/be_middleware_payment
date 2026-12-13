@@ -12,7 +12,7 @@ class PaymentCategoryRepository extends BaseRepository
     {
         return PaymentCategory::class;
     }
-    
+
     public function latestPaginated(int $perPage = 10, ?string $search = null): LengthAwarePaginator
     {
         return PaymentCategory::query()

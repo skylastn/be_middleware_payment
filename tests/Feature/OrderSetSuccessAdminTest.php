@@ -18,6 +18,7 @@ use Tests\TestCase;
 class OrderSetSuccessAdminTest extends TestCase
 {
     private Project $project;
+
     private User $admin;
 
     protected function setUp(): void
@@ -31,7 +32,7 @@ class OrderSetSuccessAdminTest extends TestCase
                 'slug' => 'duitku',
                 'key' => 'ssakey123',
                 'secure' => 'ssasecure123',
-                'value' => 'ssa_token_' . Str::random(32),
+                'value' => 'ssa_token_'.Str::random(32),
                 'callback' => 'https://example.com/callback',
             ]
         );

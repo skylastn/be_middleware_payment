@@ -26,6 +26,9 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: LoginPageProps): Re
         handleRequestOtp,
         handleVerifyOtp,
         handleChangeEmail,
+        handleResendOtp,
+        resendIn,
+        resending,
     } = useLoginLogic({ onLogin });
 
     return (
@@ -94,6 +97,18 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: LoginPageProps): Re
                             {error && <div className="alert">{error}</div>}
                             <button className="button primary" type="submit" disabled={loading || code.length !== 6}>
                                 {loading ? 'Verifying...' : 'Verify & Sign In'}
+                            </button>
+                            <button
+                                className="button"
+                                type="button"
+                                onClick={handleResendOtp}
+                                disabled={loading || resending || resendIn > 0}
+                            >
+                                {resending
+                                    ? 'Sending...'
+                                    : resendIn > 0
+                                        ? `Resend code in ${resendIn}s`
+                                        : 'Resend code'}
                             </button>
                             <button className="button" type="button" onClick={handleChangeEmail} disabled={loading}>
                                 Use a different email

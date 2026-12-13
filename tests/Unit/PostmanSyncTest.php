@@ -9,7 +9,7 @@ class PostmanSyncTest extends TestCase
 {
     public function test_generates_valid_postman_collection(): void
     {
-        $service = new PostmanSyncService();
+        $service = new PostmanSyncService;
         $collection = $service->generateCollection();
 
         $this->assertIsArray($collection);
@@ -22,7 +22,7 @@ class PostmanSyncTest extends TestCase
 
     public function test_exports_collection_to_file(): void
     {
-        $service = new PostmanSyncService();
+        $service = new PostmanSyncService;
         $tempPath = storage_path('app/postman/test_collection.json');
 
         $exported = $service->exportToFile($tempPath);

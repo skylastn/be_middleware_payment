@@ -42,7 +42,7 @@ class MidtransService
 
     public function getPaymentRepo(string|PaymentModeType|null $mode, int|string|null $id): ?PaymentRepository
     {
-        $modeValue = PaymentModeType::fromName($mode)?->value ?? (env('IS_DEFAULT_SANDBOX', false) ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
+        $modeValue = PaymentModeType::fromName($mode)?->value ?? (config('payment.default_sandbox') ? PaymentModeType::prod->value : PaymentModeType::sandbox->value);
         if (FormatHelper::isNotEmpty($id)) {
             return $this->paymentRepositoryService->getById($id);
         }
@@ -351,7 +351,7 @@ class MidtransService
 
         $isSandbox = $repository->mode === PaymentModeType::sandbox || $repository->mode === 'sandbox' || str_starts_with($serverKey, 'SB-');
         $baseUrl = $isSandbox ? 'https://api.sandbox.midtrans.com' : 'https://api.midtrans.com';
-        $limit = (int) ($filters['limit'] ?? $filters['per_page'] ?? 10);
+        $limit = min(max((int) ($filters['limit'] ?? $filters['per_page'] ?? 10), 1), 50);
         $page = (int) ($filters['page'] ?? 1);
 
         $headers = [

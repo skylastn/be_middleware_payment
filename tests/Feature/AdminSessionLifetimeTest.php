@@ -35,7 +35,10 @@ class AdminSessionLifetimeTest extends TestCase
     protected function tearDown(): void
     {
         $this->admin->tokens()->delete();
-        app(RedisServiceInterface::class)->del('admin_otp:admin_login:'.$this->admin->email);
+        app(RedisServiceInterface::class)->del(
+            'admin_otp:admin_login:'.$this->admin->email,
+            'admin_otp:daily:'.$this->admin->email.':'.now()->format('Ymd'),
+        );
         parent::tearDown();
     }
 
@@ -97,7 +100,10 @@ class AdminSessionLifetimeTest extends TestCase
     {
         $code = $this->requestOtpCode();
 
-        app(RedisServiceInterface::class)->del('admin_otp:admin_login:'.$this->admin->email);
+        app(RedisServiceInterface::class)->del(
+            'admin_otp:admin_login:'.$this->admin->email,
+            'admin_otp:daily:'.$this->admin->email.':'.now()->format('Ymd'),
+        );
 
         $this->postJson('/api/login/verify-otp', ['email' => $this->admin->email, 'code' => $code])
             ->assertStatus(422)
@@ -131,9 +137,53 @@ class AdminSessionLifetimeTest extends TestCase
     {
         $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
 
-        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])
+        $second = $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])
             ->assertStatus(422)
             ->assertJsonValidationErrors('email');
+
+        $this->assertStringContainsString('Please wait', $second->json('errors.email.0'));
+    }
+
+    public function test_otp_daily_limit_is_three_codes(): void
+    {
+        $redis = app(RedisServiceInterface::class);
+        $otpKey = 'admin_otp:admin_login:'.$this->admin->email;
+
+        // Each successful send starts a new cooldown, so clear the OTP key between
+        // requests to simulate the cooldown having elapsed.
+        for ($i = 1; $i <= 3; $i++) {
+            $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
+            $redis->del($otpKey);
+        }
+
+        $fourth = $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+
+        $this->assertStringContainsString('3 login codes per day', $fourth->json('errors.email.0'));
+
+        // The quota resets at midnight, so the counter must not outlive the day.
+        $dailyKey = 'admin_otp:daily:'.$this->admin->email.':'.now()->format('Ymd');
+        $ttl = $redis->ttl($dailyKey);
+        $this->assertGreaterThan(0, $ttl);
+        $secondsLeftToday = (int) round(now()->diffInSeconds(now()->endOfDay(), false));
+        $this->assertLessThanOrEqual($secondsLeftToday, $ttl);
+    }
+
+    public function test_rejected_requests_do_not_consume_the_daily_quota(): void
+    {
+        $redis = app(RedisServiceInterface::class);
+        $dailyKey = 'admin_otp:daily:'.$this->admin->email.':'.now()->format('Ymd');
+
+        $this->postJson('/api/login/request-otp', ['email' => 'nobody@example.com'])->assertStatus(422);
+        $this->assertNull($redis->get($dailyKey));
+
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertOk();
+        $this->assertSame(1, (int) $redis->get($dailyKey));
+
+        // Cooldown rejection must not increment either.
+        $this->postJson('/api/login/request-otp', ['email' => $this->admin->email])->assertStatus(422);
+        $this->assertSame(1, (int) $redis->get($dailyKey));
     }
 
     public function test_logout_revokes_current_token(): void

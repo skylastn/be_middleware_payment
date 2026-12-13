@@ -7,6 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 class BasePaginationRequest extends FormRequest
 {
     public ?int $perPage = null;
+
     public ?int $page = null;
 
     public function authorize(): bool

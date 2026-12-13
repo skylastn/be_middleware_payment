@@ -25,7 +25,12 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['*'],
+    // Comma separated list, e.g. "https://backoffice.example.com".
+    // Defaults to the app URL; use "*" only for genuinely public APIs.
+    'allowed_origins' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('CORS_ALLOWED_ORIGINS', (string) env('APP_URL', ''))),
+    ))),
 
     'allowed_origins_patterns' => [],
 

@@ -147,7 +147,8 @@ class PaymentController extends Controller
             $request,
             $this->accessService->allowedRepositoryIds($request->user())
         );
-        $repositories->setCollection($repositories->getCollection()->map(fn ($repository) => new PaymentRepositoryResource($repository, true)));
+        $includeCredentials = (bool) $request->user()?->isAdmin();
+        $repositories->setCollection($repositories->getCollection()->map(fn ($repository) => new PaymentRepositoryResource($repository, $includeCredentials)));
 
         return ResponseHelper::formatPagination($repositories);
     }
@@ -378,7 +379,7 @@ class PaymentController extends Controller
             return ResponseHelper::failedResponse('Payment Repository Not Found', 'Not Found', 404);
         }
 
-        return ResponseHelper::successResponse(new PaymentRepositoryResource($repository, true));
+        return ResponseHelper::successResponse(new PaymentRepositoryResource($repository, (bool) request()->user()?->isAdmin()));
     }
 
     public function testOrder(Request $request, int|string $id): JsonResponse
@@ -460,7 +461,7 @@ class PaymentController extends Controller
             $repository = $this->paymentService->updatePaymentRepository($id, $this->paymentRepositoryPayload($request));
             DB::commit();
 
-            return ResponseHelper::successResponse(new PaymentRepositoryResource($repository, true));
+            return ResponseHelper::successResponse(new PaymentRepositoryResource($repository, (bool) request()->user()?->isAdmin()));
         } catch (Exception $ex) {
             if (DB::transactionLevel() > 0) {
                 DB::rollback();

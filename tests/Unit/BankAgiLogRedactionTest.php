@@ -4,8 +4,12 @@ namespace Tests\Unit;
 
 use App\Http\Helper\LogHelper;
 use App\Providers\TelescopeServiceProvider;
+use App\Services\Network\NetworkService;
+use App\Services\Payment\BankAgiService;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\Watchers\ClientRequestWatcher;
@@ -17,15 +21,15 @@ class BankAgiLogRedactionTest extends TestCase
 {
     public function test_outbound_exchange_logs_bodies_and_redacts_credentials(): void
     {
-        \Illuminate\Support\Facades\Http::fake(['agi.test/*' => \Illuminate\Support\Facades\Http::response([
+        Http::fake(['agi.test/*' => Http::response([
             'responseCode' => '5007300', 'responseMessage' => 'Internal Server error', 'accessToken' => 'secret-token',
         ], 500)]);
         $logs = [];
-        \Illuminate\Support\Facades\Log::shouldReceive('info')->twice()->andReturnUsing(function (array $entry) use (&$logs) {
+        Log::shouldReceive('info')->twice()->andReturnUsing(function (array $entry) use (&$logs) {
             $logs[] = $entry;
         });
-        $service = (new \ReflectionClass(\App\Services\Payment\BankAgiService::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty($service, 'networkService'))->setValue($service, new \App\Services\Network\NetworkService);
+        $service = (new \ReflectionClass(BankAgiService::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty($service, 'networkService'))->setValue($service, new NetworkService);
         $raw = (new ReflectionMethod($service, 'postToBank'))->invoke($service, 'https://agi.test/token', [
             'Authorization' => 'Bearer secret', 'X-SIGNATURE' => 'secret-signature', 'X-EXTERNAL-ID' => 'test-id',
         ], ['grantType' => 'client_credentials']);
@@ -42,12 +46,12 @@ class BankAgiLogRedactionTest extends TestCase
     public function test_failed_bank_response_logs_safe_diagnostics(): void
     {
         $context = ['endpoint' => '/qr/qr-mpm-generate', 'external_id' => 'test-id'];
-        \Illuminate\Support\Facades\Log::shouldReceive('error')->once()->with('AGI request failed', $context + [
+        Log::shouldReceive('error')->once()->with('AGI request failed', $context + [
             'expected_code' => '2001700',
             'response_code' => '5001700',
             'response_message' => 'Internal Server error',
         ]);
-        $service = (new \ReflectionClass(\App\Services\Payment\BankAgiService::class))->newInstanceWithoutConstructor();
+        $service = (new \ReflectionClass(BankAgiService::class))->newInstanceWithoutConstructor();
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('AGI request failed: Internal Server error');
         (new ReflectionMethod($service, 'decodeResponse'))->invoke($service, json_encode([

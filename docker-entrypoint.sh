@@ -60,7 +60,7 @@ if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
     php artisan migrate --force --no-interaction || echo "Warning: Migration failed or database not reachable yet."
 fi
 
-if [ "${AUTO_SEED:-true}" = "true" ]; then
+if [ "${AUTO_SEED:-false}" = "true" ]; then
     echo "Running database seeders..."
     if [ "${SEED_CLASS:-}" != "" ]; then
         php artisan db:seed --class="${SEED_CLASS}" --force --no-interaction || true

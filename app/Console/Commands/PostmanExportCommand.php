@@ -19,6 +19,7 @@ class PostmanExportCommand extends Command
         $exportedPath = $postmanService->exportToFile($customPath);
 
         $this->info("✅ Postman collection exported successfully to: {$exportedPath}");
+
         return Command::SUCCESS;
     }
 }
