@@ -60,7 +60,7 @@ echo "=== Deploy started at $(date) — realtime logs follow (also appended to $
     if [ -n "$APP_DOCKER_IMAGE" ]; then
       IMG="$APP_DOCKER_IMAGE"
     else
-      IMG="${APP_NAME:-middleware-payment}:${APP_ENV:-prod}"
+      IMG="middleware-payment:${APP_ENV:-prod}"
     fi
     echo "  Using image: $IMG"
     TEMP_ID=$(docker create "$IMG" 2>/dev/null || echo "")

@@ -20,8 +20,16 @@ if [ ! -L /app/public/storage ] && [ ! -e /app/public/storage ]; then
     php artisan storage:link --force || true
 fi
 
+# Sync freshly built Vite assets from the image into /app/public/build (which is
+# bind-mounted from the host in docker-compose.yml). Without this, rebuilding the
+# image leaves stale host assets shadowing the new build unless deploy.sh ran.
+if [ -d /app/.image-public-build ]; then
+    mkdir -p /app/public/build
+    rm -rf /app/public/build/assets /app/public/build/manifest.json
+    cp -a /app/.image-public-build/. /app/public/build/
+fi
+
 # Also make sure built assets (public/build) are world-readable inside container
-# (the anon volume in compose inits from image; this ensures access).
 chmod -R 755 /app/public/build || true
 
 # Optional: fix any existing files (in case previous runs created root-owned files)

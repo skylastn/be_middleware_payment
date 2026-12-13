@@ -33,6 +33,7 @@ Thumbs.db
 
 # Build artifacts (we generate fresh React admin build inside the Docker image)
 public/build
+public/hot
 
 # Tests (not needed in production image)
 tests/

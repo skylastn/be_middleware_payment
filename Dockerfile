@@ -27,6 +27,8 @@ RUN bun run build
 # ============================================
 FROM dunglas/frankenphp:php8.6-bookworm
 
+ARG INSTALL_PHPREDIS=false
+
 # Keep -bookworm: the bare :php8.6 tag is Trixie-based and breaks gd's AVIF deps.
 # Heredoc syntax is required here, "Types:" lines would otherwise parse as instructions.
 RUN <<'EOF'
@@ -59,26 +61,28 @@ chmod +x /usr/local/bin/install-php-extensions
 # Non-PECL extensions, always required.
 install-php-extensions pcntl mbstring bcmath curl openssl gd pdo_mysql sockets
 
-# redis comes from PECL, which frequently returns 504. predis is a hard composer
-# dependency and config/database.php falls back to it, so retry then degrade.
-# Note: no phpredis release compiles against PHP 8.6 yet (zend API changes), so
-# on this base image the loop below always falls back to predis. It is kept so
-# the image picks phpredis up automatically once PECL ships a compatible build.
-redis_installed=0
-for attempt in 1 2 3 4 5; do
-    if install-php-extensions redis; then
-        redis_installed=1
-        break
-    fi
-    echo "install-php-extensions redis failed (attempt ${attempt}/5), retrying in $((attempt * 5))s..." >&2
-    sleep $((attempt * 5))
-done
+# phpredis does not compile on PHP 8.6 yet (Zend API changes), and retrying
+# a C compile failure 5x wastes ~24 minutes per build before falling back to
+# predis. Disabled by default; pass --build-arg INSTALL_PHPREDIS=true once
+# PECL ships a PHP 8.6-compatible phpredis release.
+if [ "${INSTALL_PHPREDIS:-false}" = "true" ]; then
+    redis_installed=0
+    for attempt in 1 2 3 4 5; do
+        if install-php-extensions redis; then
+            redis_installed=1
+            break
+        fi
+        echo "install-php-extensions redis failed (attempt ${attempt}/5), retrying in $((attempt * 5))s..." >&2
+        sleep $((attempt * 5))
+    done
 
-if [ "$redis_installed" -eq 1 ]; then
-    echo "phpredis extension installed"
+    if [ "$redis_installed" -eq 1 ]; then
+        echo "phpredis extension installed"
+    else
+        echo "WARNING: could not install the redis extension; falling back to predis." >&2
+    fi
 else
-    echo "WARNING: could not install the redis extension (PECL unreachable);" >&2
-    echo "         falling back to predis. Set REDIS_CLIENT=predis if auto-detection misbehaves." >&2
+    echo "Skipping phpredis build on PHP 8.6 (using predis). Pass --build-arg INSTALL_PHPREDIS=true to enable."
 fi
 
 # Retry apt: the extension script purges lists and apt can be flaky in CI.
@@ -138,6 +142,9 @@ RUN php artisan package:discover --ansi
 RUN composer dump-autoload --no-interaction --no-dev --optimize
 
 COPY --from=frontend-builder /app/public/build /app/public/build
+# Keep a copy outside the /app/public/build bind-mount target so the entrypoint
+# can sync fresh Vite assets to the host mount on every container start.
+COPY --from=frontend-builder /app/public/build /app/.image-public-build
 
 # Portable fmt: some variants expose "caddy", others "frankenphp fmt".
 RUN sh -c 'command -v caddy >/dev/null 2>&1 && caddy fmt --overwrite /app/vendor/laravel/octane/src/Commands/stubs/Caddyfile 2>/dev/null || /usr/local/bin/frankenphp fmt --overwrite /app/vendor/laravel/octane/src/Commands/stubs/Caddyfile 2>/dev/null || true'
