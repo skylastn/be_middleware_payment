@@ -6,8 +6,6 @@
 /storage/logs/
 /vendor
 .env
-.env.backup
-.env.testing
 .phpunit.result.cache
 Homestead.json
 Homestead.yaml
@@ -33,3 +31,6 @@ postman/BankAGI_UAT_README.md
 postman/BankAGI_UAT_README_EN.md
 
 /database/testing.sqlite
+
+.env.*
+!.env.example
