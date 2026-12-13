@@ -11,7 +11,7 @@ WORKDIR /app
 COPY package.json bun.lock* tsconfig*.json ./
 
 # Install frontend dependencies using Bun
-RUN bun install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.bun bun install --frozen-lockfile
 
 # Copy the frontend source needed for the build
 COPY resources/js ./resources/js
@@ -95,6 +95,22 @@ EOF
 
 ENV TZ=UTC
 
+# OPcache + JIT for Octane (CLI workers). validate_timestamps is decided at
+# container start by the entrypoint: off in production (fastest), on in local
+# so edits to the bind-mounted source are picked up.
+RUN <<'EOF'
+set -eu
+cat > /usr/local/etc/php/conf.d/zz-octane-opcache.ini <<'INI'
+opcache.enable=1
+opcache.enable_cli=1
+opcache.memory_consumption=192
+opcache.interned_strings_buffer=24
+opcache.max_accelerated_files=20000
+opcache.jit=tracing
+opcache.jit_buffer_size=64M
+INI
+EOF
+
 # Set workdir early for composer and app
 WORKDIR /app
 
@@ -106,9 +122,10 @@ COPY composer.json composer.lock artisan ./
 RUN chmod +x artisan
 
 # --prefer-source fallback: GitHub codeload sometimes returns HTTP 400 for zips.
-RUN <<'COMPOSER_INSTALL'
+# The cache mount survives between builds so retries do not re-download packages.
+RUN --mount=type=cache,target=/tmp/composer-cache <<'COMPOSER_INSTALL'
 set -e
-composer clear-cache --no-interaction
+export COMPOSER_CACHE_DIR=/tmp/composer-cache
 for i in 1 2 3; do
     echo "Attempt $i: composer install --prefer-dist"
     if composer install --no-interaction --no-dev --prefer-dist --no-scripts --no-progress --optimize-autoloader; then
