@@ -50,7 +50,9 @@ chmod -R 777 storage bootstrap/cache 2>/dev/null || true
 # 3. Build image if requested or missing
 if [ "${1:-}" = "--build" ] || ! docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
     echo "Building Docker image: $IMAGE_TAG..."
-    docker build -t "$IMAGE_TAG" .
+    # The Dockerfile uses heredocs and BuildKit syntax, so the legacy builder
+    # silently skips those steps (no vendor/, no PHP extensions installed).
+    DOCKER_BUILDKIT=1 docker build -t "$IMAGE_TAG" .
 fi
 
 # 4. Sync built assets from image to host (for Nginx host serving)

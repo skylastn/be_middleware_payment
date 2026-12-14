@@ -11,7 +11,9 @@ WORKDIR /app
 COPY package.json bun.lock* tsconfig*.json ./
 
 # Install frontend dependencies using Bun
-RUN --mount=type=cache,target=/root/.bun bun install --frozen-lockfile
+# No --mount=type=cache here: the production server still runs the legacy
+# Docker builder, which rejects it. Layer caching already covers rebuilds.
+RUN bun install --frozen-lockfile
 
 # Copy the frontend source needed for the build
 COPY resources/js ./resources/js
@@ -122,10 +124,8 @@ COPY composer.json composer.lock artisan ./
 RUN chmod +x artisan
 
 # --prefer-source fallback: GitHub codeload sometimes returns HTTP 400 for zips.
-# The cache mount survives between builds so retries do not re-download packages.
-RUN --mount=type=cache,target=/tmp/composer-cache <<'COMPOSER_INSTALL'
+RUN <<'COMPOSER_INSTALL'
 set -e
-export COMPOSER_CACHE_DIR=/tmp/composer-cache
 for i in 1 2 3; do
     echo "Attempt $i: composer install --prefer-dist"
     if composer install --no-interaction --no-dev --prefer-dist --no-scripts --no-progress --optimize-autoloader; then
