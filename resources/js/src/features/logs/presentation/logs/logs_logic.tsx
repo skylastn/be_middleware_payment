@@ -28,15 +28,21 @@ export function useLogsLogic() {
             const fileList = await logService.getFiles();
             setFiles(fileList);
             if (fileList.length > 0 && !selectedFile) {
-                const defaultFile = fileList.find((f) => f.name === 'laravel.log') || fileList[0];
+                // The API order is not guaranteed, and LOG_CHANNEL=daily means
+                // there is no "laravel.log": pick the most recently written file.
+                const defaultFile = [...fileList].sort(
+                    (a, b) => (b.latest_timestamp ?? 0) - (a.latest_timestamp ?? 0),
+                )[0];
                 setSelectedFile(defaultFile.identifier);
             }
         } catch (err: any) {
             setError(err?.message || 'Failed to load log files.');
+            setLoading(false);
         }
     };
 
     useEffect(() => {
+        setLoading(true);
         loadFiles();
     }, []);
 
