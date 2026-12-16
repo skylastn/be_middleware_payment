@@ -3,10 +3,18 @@
 namespace Tests\Unit;
 
 use App\Http\Helper\LogHelper;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class LogRedactionTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Production behaviour is the default under test.
+        config(['app.debug' => false]);
+    }
+
     public function test_gateway_credential_keys_are_redacted(): void
     {
         $redacted = LogHelper::redactSensitiveData([
@@ -81,5 +89,31 @@ class LogRedactionTest extends TestCase
         ];
 
         $this->assertSame($payload, LogHelper::redactSensitiveData($payload));
+    }
+
+    public function test_redaction_is_skipped_when_debug_is_enabled(): void
+    {
+        config(['app.debug' => true]);
+
+        $payload = [
+            'Authorization' => 'Bearer secret-token',
+            'X-SIGNATURE' => 'secret-signature',
+            'body' => ['duitku_mk' => 'secret-merchant-key'],
+        ];
+
+        $this->assertSame($payload, LogHelper::redactSensitiveData($payload));
+    }
+
+    public function test_redaction_stays_active_when_debug_is_disabled(): void
+    {
+        config(['app.debug' => false]);
+
+        $redacted = LogHelper::redactSensitiveData([
+            'Authorization' => 'Bearer secret-token',
+            'body' => ['duitku_mk' => 'secret-merchant-key'],
+        ]);
+
+        $this->assertSame('***REDACTED***', $redacted['Authorization']);
+        $this->assertSame('***REDACTED***', $redacted['body']['duitku_mk']);
     }
 }

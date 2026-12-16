@@ -19,6 +19,14 @@ use Tests\TestCase;
 
 class BankAgiLogRedactionTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests assert the production guarantee: no secrets in logs.
+        config(['app.debug' => false]);
+    }
+
     public function test_outbound_exchange_logs_bodies_and_redacts_credentials(): void
     {
         Http::fake(['agi.test/*' => Http::response([

@@ -110,6 +110,12 @@ class LogHelper
 
     public static function redactSensitiveData(mixed $data): mixed
     {
+        // With debug enabled the logs are read by developers who need the real
+        // values; production keeps everything redacted.
+        if (config('app.debug')) {
+            return $data;
+        }
+
         if (is_array($data)) {
             $cleaned = [];
             foreach ($data as $key => $value) {

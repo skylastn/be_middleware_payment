@@ -252,9 +252,43 @@ class BankAgiIntegrationTest extends PaymentTestCase
         Log::shouldHaveReceived('info')->atLeast()->once();
     }
 
+    public function test_callback_request_log_is_written_regardless_of_debug_mode(): void
+    {
+        $this->fakeBank();
+        $token = $this->issueToken();
+
+        $messages = [];
+        Log::listen(function ($message) use (&$messages) {
+            // The message may be a string or an array depending on the call.
+            $messages[] = is_string($message->message)
+                ? $message->message
+                : print_r($message->message, true);
+        });
+
+        // Match the exact entry: the response log line also contains "Callback AGI".
+        $loggedRawCallback = function () use (&$messages): bool {
+            foreach ($messages as $message) {
+                if (preg_match("/'key' => 'request_callback_agi'/", $message) === 1) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        foreach ([false, true] as $debug) {
+            $messages = [];
+            config(['app.debug' => $debug]);
+            $this->notify(['originalReferenceNo' => 'nope'], $token)->assertStatus(400);
+            $this->assertTrue($loggedRawCallback(), 'raw callback must be logged (debug='.var_export($debug, true).')');
+        }
+    }
+
     public function test_callback_logs_never_leak_the_signature_or_bearer_token(): void
     {
         $this->fakeBank();
+        // Redaction is a production guarantee; debug mode intentionally logs raw values.
+        config(['app.debug' => false]);
 
         $logged = [];
         Log::listen(function ($message) use (&$logged) {

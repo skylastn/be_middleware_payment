@@ -55,6 +55,7 @@ class BankAgiController extends Controller
     public function callback(Request $request): JsonResponse
     {
         // Log before any validation so rejected callbacks still leave a trace.
+        // Secrets are redacted by LogHelper in production (APP_DEBUG=false).
         LogHelper::sendLog('Callback AGI', [
             'headers' => [
                 'X-PARTNER-ID' => $request->header('X-PARTNER-ID'),
@@ -105,6 +106,26 @@ class BankAgiController extends Controller
         ], 501);
     }
 
+    /**
+     * Request metadata that helps diagnose bank rejections. Never includes the
+     * signature or the bearer token.
+     *
+     * @return array<string, string|null>
+     */
+    private function diagnosticHeaders(): array
+    {
+        $request = request();
+
+        return [
+            'x_timestamp' => $request->header('X-TIMESTAMP'),
+            'x_external_id' => $request->header('X-EXTERNAL-ID'),
+            'channel_id' => $request->header('CHANNEL-ID'),
+            'partner_id' => $request->header('X-PARTNER-ID'),
+            'path' => $request->getPathInfo(),
+            'server_now' => now()->toIso8601String(),
+        ];
+    }
+
     private function errorResponse(Throwable $exception, string $serviceCode): JsonResponse
     {
         $action = match ($serviceCode) {
@@ -126,6 +147,9 @@ class BankAgiController extends Controller
                 'service_code' => $serviceCode,
                 'response_code' => $exception->responseCode,
                 'response_message' => $exception->getMessage(),
+                // Non-secret headers: without them a timestamp/signature failure
+                // cannot be diagnosed from the log alone.
+                ...$this->diagnosticHeaders(),
             ], '', 'error_'.$action);
 
             LogHelper::sendLog('Response '.$label, $payload, '', 'response_'.$action);
