@@ -70,14 +70,27 @@ class ProjectService
         $data['name'] = $payload['name'];
         $data['type'] = $payload['type'];
         $data['slug'] = ProjectSlug::fromName($payload['slug']);
-        $data['key'] = Str::random(10);
-        $data['secure'] = Str::random(20);
         $data['callback'] = $payload['callback'];
-        $data['value'] = Str::random(60);
+        $data = [...$data, ...$this->generateCredentials()];
         /** @var Project $project */
         $project = $this->projects->create($data);
 
         return $project;
+    }
+
+    /**
+     * Fresh merchant credentials. Never hardcode these: the token in `value`
+     * authenticates every merchant API call, so a constant would be a public key.
+     *
+     * @return array{key: string, secure: string, value: string}
+     */
+    public function generateCredentials(): array
+    {
+        return [
+            'key' => Str::random(10),
+            'secure' => Str::random(20),
+            'value' => Str::random(60),
+        ];
     }
 
     public function createWithLog(Request $request): Project

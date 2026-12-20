@@ -293,10 +293,10 @@ class UatTestController extends Controller
             [
                 'name' => 'System Test Project',
                 'slug' => ProjectSlug::BANK_AGI->value,
-                'key' => 'test_key',
-                'secure' => 'test_secure',
+                // Random credentials: the token authenticates merchant API calls,
+                // so a fixed value would be a publicly known key.
+                ...$this->projectService->generateCredentials(),
                 'callback' => config('app.url').'/api/callback/'.ProjectSlug::BANK_AGI->value,
-                'value' => 'test_project_token_system',
             ]
         );
         $project->setSlug(ProjectSlug::BANK_AGI);

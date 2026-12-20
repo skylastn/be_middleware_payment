@@ -186,4 +186,31 @@ class PaymentRepositoryTest extends PaymentTestCase
             $this->assertArrayHasKey('validity_period', $value);
         }
     }
+
+    public function test_test_order_project_uses_random_credentials_not_hardcoded_ones(): void
+    {
+        $this->fakePaprikaApis();
+        Redis::shouldReceive('incr')->andReturn(1);
+        Redis::shouldReceive('expire')->andReturn(true);
+        Redis::shouldReceive('setex')->andReturn(true);
+
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson("/api/admin/payment-repositories/{$this->repo->id}/test-order", [
+            'amount' => 50000,
+            'currency' => 'IDR',
+        ])->assertStatus(200);
+
+        $project = Project::where('type', 'TEST')->firstOrFail();
+
+        // The merchant token authenticates /api/order/*, so it must never be a
+        // value that is present in the source code.
+        $this->assertNotSame('test_project_token_system', $project->getValue());
+        $this->assertNotSame('test_key', $project->getAttribute('key'));
+        $this->assertNotSame('test_secure', $project->getAttribute('secure'));
+
+        $this->assertSame(60, strlen((string) $project->getValue()));
+        $this->assertSame(10, strlen((string) $project->getAttribute('key')));
+        $this->assertSame(20, strlen((string) $project->getAttribute('secure')));
+    }
 }
