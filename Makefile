@@ -1,5 +1,4 @@
-include .env
-export $(shell sed 's/=.*//' .env)
+-include .env
 
 copyEnvLocal:
 	cp ".env.local" ".env"
@@ -31,13 +30,10 @@ deployLocalDocker:
 	make copyEnvDocker
 	make running
 
-deploy:
-	# Builds frontend assets (admin React / backoffice) using a throwaway bun container.
-	# Note: The main Docker image build (via deploy.sh / make deployLocalDocker / docker compose build)
-	# now includes the admin React build automatically via multi-stage (see Dockerfile).
-	# This target is still useful for:
-	#   - Rebuilding assets on the host (for volume-mounted dev)
-	#   - Running before a non-Docker production step
+deploy: cluster-up
+
+deploy-legacy:
+	# Legacy host php-fpm + throwaway asset build (replaced by Docker cluster in `deploy`).
 	php artisan migrate --force
 	php artisan db:seed --class=InitSeeder --force
 	php artisan optimize:clear

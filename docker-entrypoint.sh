@@ -32,7 +32,7 @@ fi
 # Sync freshly built Vite assets from the image into /app/public/build (which is
 # bind-mounted from the host in docker-compose.yml). Without this, rebuilding the
 # image leaves stale host assets shadowing the new build unless deploy.sh ran.
-if [ -d /app/.image-public-build ]; then
+if [ "${SYNC_PUBLIC_BUILD:-true}" = "true" ] && [ -d /app/.image-public-build ]; then
     mkdir -p /app/public/build
     rm -rf /app/public/build/assets /app/public/build/manifest.json
     cp -a /app/.image-public-build/. /app/public/build/
