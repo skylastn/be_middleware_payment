@@ -30,20 +30,6 @@ class LogViewerTokenAuth
                 && (! $accessToken->expires_at || ! $accessToken->expires_at->isPast())) {
                 Auth::setUser($accessToken->tokenable);
 
-                if ($request->query('token') && ! $request->cookie(self::COOKIE_NAME)) {
-                    $response = $next($request);
-
-                    return $response->withCookie(cookie(
-                        self::COOKIE_NAME,
-                        $token,
-                        1440,
-                        '/',
-                        null,
-                        $request->secure(),
-                        true,
-                    ));
-                }
-
                 return $next($request);
             }
         }

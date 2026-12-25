@@ -319,16 +319,6 @@ class DuitkuService
 
         $order = $this->orderService->findOrFailCustom($order->id);
 
-        $currentStatus = $order->getStatus();
-        if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
-            LogHelper::sendLog('callback_duitku_idempotent', [
-                'reference' => $order->getReference(),
-                'status' => $currentStatus->value,
-            ]);
-
-            return $order;
-        }
-
         LogHelper::sendLog('callback', $request->all());
 
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
@@ -352,6 +342,17 @@ class DuitkuService
         $expectedSig = md5($merchantCode.$amount.$merchantOrderId.$apiKey);
         if (! hash_equals(strtolower($expectedSig), strtolower($incomingSig))) {
             throw new Exception('Invalid Duitku callback signature', 403);
+        }
+
+        // Check idempotency only after signature verification to avoid a status oracle.
+        $currentStatus = $order->getStatus();
+        if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
+            LogHelper::sendLog('callback_duitku_idempotent', [
+                'reference' => $order->getReference(),
+                'status' => $currentStatus->value,
+            ]);
+
+            return $order;
         }
 
         $duitkuConfig = $this->setEnv($order->getMode(), $paymentRepo);

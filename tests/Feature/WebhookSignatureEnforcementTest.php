@@ -185,4 +185,56 @@ class WebhookSignatureEnforcementTest extends TestCase
 
         $this->assertSame(OrderStatus::SUCCESS, $order->fresh()->getStatus());
     }
+
+    public function test_spnpay_callback_with_wrong_signature_on_final_order_is_rejected(): void
+    {
+        $repository = $this->repository('spnpay', ['spnpay_secretkey' => 'sk', 'spnpay_token' => 'tk']);
+        $order = $this->pendingOrder('SPN-INV-FINAL-BADSIG', $repository->id);
+        $order->update(['status' => OrderStatus::SUCCESS->value]);
+
+        $this->withHeader('On-Signature', 'not-a-real-signature')
+            ->postJson('/api/callback/spnpay', [
+                'responseData' => ['merchantRef' => $order->reference, 'status' => 'failed'],
+            ])
+            ->assertStatus(400)
+            ->assertJsonPath('status', false);
+
+        $this->assertSame(OrderStatus::SUCCESS, $order->fresh()->getStatus());
+    }
+
+    public function test_duitku_callback_with_wrong_signature_on_final_order_is_rejected(): void
+    {
+        $repository = $this->repository('duitku', ['duitku_mk' => 'mk', 'duitku_mc' => 'mc']);
+        $order = $this->pendingOrder('DUI-INV-FINAL-BADSIG', $repository->id);
+        $order->update(['status' => OrderStatus::SUCCESS->value]);
+
+        $this->postJson('/api/callback/duitku', [
+            'merchantOrderId' => $order->reference,
+            'resultCode' => '01',
+            'paymentCode' => 'VA',
+            'amount' => '10000',
+            'signature' => 'wrong-signature',
+        ])
+            ->assertStatus(400)
+            ->assertJsonPath('status', false);
+
+        $this->assertSame(OrderStatus::SUCCESS, $order->fresh()->getStatus());
+    }
+
+    public function test_xendit_callback_does_not_overwrite_final_order(): void
+    {
+        $token = 'xnd_callback_token_test';
+        $repository = $this->repository('xendit', ['xendit_tokencallback' => $token]);
+        $order = $this->pendingOrder('XND-INV-FINAL', $repository->id);
+        $order->update(['status' => OrderStatus::SUCCESS->value]);
+
+        $this->withHeader('x-callback-token', $token)
+            ->postJson('/api/callback/xendit', [
+                'external_id' => $order->reference,
+                'status' => 'EXPIRED',
+            ])
+            ->assertOk();
+
+        $this->assertSame(OrderStatus::SUCCESS, $order->fresh()->getStatus());
+    }
 }

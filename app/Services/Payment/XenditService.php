@@ -228,6 +228,16 @@ class XenditService
             throw new Exception('You are not permitted perform this action', 403);
         }
 
+        $currentStatus = $order->getStatus();
+        if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
+            LogHelper::sendLog('callback_xendit_idempotent', [
+                'reference' => $order->getReference(),
+                'status' => $currentStatus->value,
+            ]);
+
+            return $order;
+        }
+
         $status = OrderStatus::fromName($request->status);
         if (! $status) {
             throw new Exception('Status Undefined', 403);

@@ -250,16 +250,6 @@ class SPNPayService
         }
         $order = $this->orderService->findOrFailCustom($order->id);
 
-        $currentStatus = $order->getStatus();
-        if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
-            LogHelper::sendLog('callback_spnpay_idempotent', [
-                'reference' => $order->getReference(),
-                'status' => $currentStatus->value,
-            ]);
-
-            return $order;
-        }
-
         $paymentRepo = $this->getPaymentRepo($order->getMode(), $order->getPaymentRepositoryId());
         if (! FormatHelper::isNotEmpty($paymentRepo)) {
             throw new Exception('Payment Repository not found', 403);
@@ -293,6 +283,17 @@ class SPNPayService
 
         if (! hash_equals($expectedSig1, $incomingSignature) && ! hash_equals($expectedSig2, $incomingSignature)) {
             throw new Exception('Invalid SPNPay callback signature', 403);
+        }
+
+        // Check idempotency only after signature verification to avoid a status oracle.
+        $currentStatus = $order->getStatus();
+        if ($currentStatus !== null && ($currentStatus->isSuccess() || $currentStatus->isFailed())) {
+            LogHelper::sendLog('callback_spnpay_idempotent', [
+                'reference' => $order->getReference(),
+                'status' => $currentStatus->value,
+            ]);
+
+            return $order;
         }
 
         $resultCode = '00';
