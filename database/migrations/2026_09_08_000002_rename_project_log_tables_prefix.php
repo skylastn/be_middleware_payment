@@ -11,16 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        $driver = DB::getDriverName();
-        if ($driver === 'sqlite') {
-            $tables = collect(DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'log__%'"))
-                ->pluck('name');
-        } else {
-            $tables = collect(DB::select('SHOW TABLES'))
-                ->map(fn ($t) => array_values((array) $t)[0])
-                ->filter(fn ($name) => str_starts_with($name, 'log__'))
-                ->values();
-        }
+        $tables = $this->tablesWithPrefix('log__');
 
         foreach ($tables as $oldTable) {
             $newTable = 'z__'.$oldTable;
@@ -35,16 +26,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        $driver = DB::getDriverName();
-        if ($driver === 'sqlite') {
-            $tables = collect(DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'z__log__%'"))
-                ->pluck('name');
-        } else {
-            $tables = collect(DB::select('SHOW TABLES'))
-                ->map(fn ($t) => array_values((array) $t)[0])
-                ->filter(fn ($name) => str_starts_with($name, 'z__log__'))
-                ->values();
-        }
+        $tables = $this->tablesWithPrefix('z__log__');
 
         foreach ($tables as $newTable) {
             $oldTable = substr($newTable, 3); // drop 'z__'
@@ -52,5 +34,29 @@ return new class extends Migration
                 Schema::rename($newTable, $oldTable);
             }
         }
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    private function tablesWithPrefix(string $prefix)
+    {
+        $driver = DB::getDriverName();
+
+        if ($driver === 'sqlite') {
+            $names = collect(DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE ?", [$prefix.'%']))
+                ->pluck('name');
+        } elseif ($driver === 'pgsql') {
+            $names = collect(DB::select(
+                'SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()'
+            ))->pluck('name');
+        } else {
+            $names = collect(DB::select('SHOW TABLES'))
+                ->map(fn ($t) => array_values((array) $t)[0]);
+        }
+
+        return $names
+            ->filter(fn ($name) => is_string($name) && str_starts_with($name, $prefix))
+            ->values();
     }
 };
