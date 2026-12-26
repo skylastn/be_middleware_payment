@@ -31,6 +31,7 @@ postman/BankAGI_UAT_README.md
 postman/BankAGI_UAT_README_EN.md
 
 /database/testing.sqlite
+/db_middleware_payment
 
 .env.*
 !.env.example

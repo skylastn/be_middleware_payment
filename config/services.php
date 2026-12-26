@@ -39,4 +39,14 @@ return [
         'allowed_hosts' => array_values(array_filter(array_map('trim', explode(',', env('BANK_AGI_ALLOWED_HOSTS', 'bagiapisandbox.ag.co.id'))))),
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect_uri' => env('GOOGLE_REDIRECT_URI'),
+        'allowed_domains' => array_values(array_filter(array_map(
+            static fn (string $domain): string => strtolower(ltrim(trim($domain), '@')),
+            explode(',', (string) env('GOOGLE_ALLOWED_DOMAINS', ''))
+        ))),
+    ],
+
 ];

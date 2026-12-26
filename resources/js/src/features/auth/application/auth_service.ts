@@ -47,6 +47,25 @@ export class AuthService {
         return response;
     }
 
+    async getGoogleConfig(): Promise<{ enabled: boolean }> {
+        if (!this.repo.getGoogleConfig) {
+            return { enabled: false };
+        }
+        return this.repo.getGoogleConfig();
+    }
+
+    async exchangeGoogleCode(code: string): Promise<LoginResponse> {
+        if (!this.repo.exchangeGoogleCode) {
+            throw new Error('Google sign-in is not available.');
+        }
+        const response = await this.repo.exchangeGoogleCode(code);
+        if (response?.user && response?.token) {
+            this.repo.rememberAccount(response.user, response.token);
+        }
+
+        return response;
+    }
+
     async getMe(probe = false): Promise<User> {
         return this.repo.getMe(probe);
     }

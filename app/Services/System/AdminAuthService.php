@@ -136,7 +136,7 @@ class AdminAuthService
     /**
      * @return array{user: User, token: string, expires_at: CarbonInterface, ttl_minutes: int}
      */
-    private function issueToken(User $user): array
+    public function issueToken(User $user): array
     {
         // Revoke any prior backoffice token so a re-login (or a leaked old token)
         // cannot stay valid past the new session. Only one backoffice session

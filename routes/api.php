@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminGatewayHistoryController;
 use App\Http\Controllers\Api\AdminQueueController;
 use App\Http\Controllers\Api\BankAgiController;
+use App\Http\Controllers\Api\BrandingController;
 use App\Http\Controllers\Api\CallbackController;
 use App\Http\Controllers\Api\ClientPaymentController;
 use App\Http\Controllers\Api\OrderController;
@@ -33,6 +34,8 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::middleware('throttle:api')->group(function () {
+    // Public project branding (used by the login/preloader shell).
+    Route::get('/branding', [BrandingController::class, 'publicShow']);
 
     // ---------------------------------------------------------------------
     // 1. Client Payment Checkout Flow (Protected by Expirable Redis Token)
@@ -146,12 +149,16 @@ Route::middleware('throttle:api')->group(function () {
 
     Route::middleware('auth:sanctum')->get('/user', fn (Request $request) => $request->user());
 
-    // Admin OTP login (rate-limited: 10 OTP requests / min, 10 verify attempts / min)
+    // Admin OTP & Google login (rate-limited: 10 requests / min)
+    Route::get('/auth/google/config', [AdminAuthController::class, 'googleConfig']);
     Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class])
         ->controller(AdminAuthController::class)
         ->group(function (): void {
             Route::post('/login/request-otp', 'requestOtp')->middleware('throttle:10,1');
             Route::post('/login/verify-otp', 'verifyOtp')->middleware('throttle:10,1');
+            Route::get('/auth/google/redirect', 'googleRedirect')->middleware('throttle:10,1');
+            Route::get('/auth/google/callback', 'googleCallback')->middleware('throttle:10,1');
+            Route::post('/auth/google/exchange', 'googleExchange')->middleware('throttle:10,1');
         });
 
     // ---------------------------------------------------------------------
@@ -197,6 +204,13 @@ Route::middleware('throttle:api')->group(function () {
                 Route::delete('/failed-jobs/flush', 'flushFailedJobs');
                 Route::delete('/failed-jobs/{id}', 'forgetFailedJob');
                 Route::post('/test-dispatch', 'testDispatch');
+            });
+
+            // Project Branding (favicon, logo, title, etc.)
+            Route::prefix('branding')->controller(BrandingController::class)->group(function (): void {
+                Route::get('/', 'show');
+                Route::match(['post', 'put'], '/', 'update');
+                Route::delete('/reset', 'reset');
             });
         });
 

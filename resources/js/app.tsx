@@ -14,6 +14,7 @@ import { PaymentRepositoryPage } from '@/features/dashboard/presentation/payment
 import { PaymentMethodPage } from '@/features/dashboard/presentation/payment_method/payment_method_ui';
 import { PaymentCategoryPage } from '@/features/dashboard/presentation/payment_category/payment_category_ui';
 import { SettingPage } from '@/features/dashboard/presentation/setting/setting_ui';
+import { BrandingPage } from '@/features/branding/presentation/branding_ui';
 import { UserManagementPage } from '@/features/dashboard/presentation/user/user_management_ui';
 import { AccessRoleManagementPage } from '@/features/dashboard/presentation/access_role/access_role_management_ui';
 import { GatewayHistoryPage } from '@/features/dashboard/presentation/gateway_history/gateway_history_ui';
@@ -23,7 +24,9 @@ import { QueuePage } from '@/features/queue/presentation/queue_ui';
 import { UatTestPage } from '@/features/uat/presentation/uat_test_ui';
 import { UatBankAgiPage } from '@/features/uat/presentation/bank_agi/uat_bank_agi_ui';
 import { Shell } from '@/shared/component/layout/shell_ui';
+import { BrandMark } from '@/shared/component/ui/brand_mark';
 import { useTheme } from '@/shared/hooks/use_theme';
+import { applyBrandingToDocument, useBranding } from '@/shared/utils/branding_utils';
 import { StoredAccount, getStoredToken, removeStoredToken } from '@/shared/utils/auth_utils';
 import { canAccess, landingPath } from '@/shared/component/layout/shell_logic';
 import { navigate } from '@/shared/utils/format_utils';
@@ -35,6 +38,10 @@ function parseRoute(pathname: string): RouteInfo {
 
     if (pathname === '/admin/logs' || pathname === '/logs') {
         return { page: 'logs' };
+    }
+
+    if (pathname === '/admin/branding' || pathname === '/branding') {
+        return { page: 'branding' };
     }
 
     if (pathname === '/admin/queue' || pathname === '/queue') {
@@ -90,9 +97,17 @@ export function App(): React.JSX.Element {
     const [pathname, setPathname] = useState<string>(window.location.pathname);
     const [authUser, setAuthUser] = useState<User | null>(null);
     const [accounts, setAccounts] = useState<StoredAccount[]>(() => authService.listAccounts());
-    const [checkingAuth, setCheckingAuth] = useState<boolean>(Boolean(getStoredToken()));
+    const isGoogleCallback =
+        window.location.pathname === '/login' &&
+        (window.location.search.includes('google_code=') || window.location.search.includes('google_error='));
+    const [checkingAuth, setCheckingAuth] = useState<boolean>(Boolean(getStoredToken()) && !isGoogleCallback);
     const { theme, toggleTheme } = useTheme();
+    const branding = useBranding();
     const route = useMemo(() => parseRoute(pathname), [pathname]);
+
+    useEffect(() => {
+        applyBrandingToDocument(branding);
+    }, [branding]);
 
     useEffect(() => {
         const sync = () => setPathname(window.location.pathname);
@@ -102,7 +117,7 @@ export function App(): React.JSX.Element {
     }, []);
 
     useEffect(() => {
-        if (!getStoredToken()) {
+        if (isGoogleCallback || !getStoredToken()) {
             setCheckingAuth(false);
             return;
         }
@@ -179,8 +194,8 @@ export function App(): React.JSX.Element {
         return (
             <div className="app-loading-screen">
                 <div className="loading-card">
-                    <div className="loading-brand-mark">MP</div>
-                    <h2 className="loading-title">Middleware Payment</h2>
+                    <BrandMark branding={branding} size={54} className="loading-brand-mark" />
+                    <h2 className="loading-title">{branding.app_name}</h2>
                     <div className="loading-spinner" />
                     <p className="loading-subtitle">Initializing console session...</p>
                 </div>
@@ -205,6 +220,7 @@ export function App(): React.JSX.Element {
     const navKeyForRoute = (): string | null => {
         if (route.page === 'dashboard') return 'dashboard';
         if (route.page === 'logs') return 'logs';
+        if (route.page === 'branding') return 'branding';
         if (route.page === 'project-logs') return 'projects';
         if ((route.page as string) === 'queue') return 'queue';
         if ((route.page as string) === 'gateway-history') return 'gateway-history';
@@ -250,6 +266,9 @@ export function App(): React.JSX.Element {
         }
         if (route.page === 'logs') {
             return <LogsPage />;
+        }
+        if (route.page === 'branding') {
+            return <BrandingPage />;
         }
         if ((route.page as string) === 'queue') {
             return <QueuePage />;

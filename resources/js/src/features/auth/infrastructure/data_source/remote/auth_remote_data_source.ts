@@ -20,6 +20,20 @@ export class AuthRemoteDataSource {
         });
     }
 
+    async getGoogleConfig(): Promise<{ enabled: boolean }> {
+        return apiClient<{ enabled: boolean }>('/api/auth/google/config', {
+            skipAuthRedirect: true,
+        });
+    }
+
+    async exchangeGoogleCode(code: string): Promise<LoginResponse> {
+        return apiClient<LoginResponse>('/api/auth/google/exchange', {
+            method: 'POST',
+            body: JSON.stringify({ code }),
+            skipAuthRedirect: true,
+        });
+    }
+
     /**
      * @param probe when true a 401 does not redirect, so a switch can roll back cleanly.
      */

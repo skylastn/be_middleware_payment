@@ -34,6 +34,18 @@ export class AuthRepositoryImpl implements AuthRepository {
         return response;
     }
 
+    async getGoogleConfig(): Promise<{ enabled: boolean }> {
+        return this.remote.getGoogleConfig();
+    }
+
+    async exchangeGoogleCode(code: string): Promise<LoginResponse> {
+        const response = await this.remote.exchangeGoogleCode(code);
+        if (response?.token) {
+            this.local.saveToken(response.token);
+        }
+        return response;
+    }
+
     async getMe(probe = false): Promise<User> {
         return this.remote.getMe(probe);
     }

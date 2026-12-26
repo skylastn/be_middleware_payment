@@ -14,6 +14,7 @@ import {
     IconMethods,
     IconMoon,
     IconOrders,
+    IconPalette,
     IconProjects,
     IconQueue,
     IconBeaker,
@@ -22,6 +23,8 @@ import {
     IconSun,
     IconX,
 } from '@/shared/component/ui/icons';
+import { BrandMark } from '@/shared/component/ui/brand_mark';
+import { useBranding } from '@/shared/utils/branding_utils';
 import { useShellLogic } from './shell_logic';
 
 export interface ShellProps {
@@ -59,6 +62,7 @@ export function Shell({
         handleAddAccount,
     } = useShellLogic({ user, accounts, route, theme, onToggleTheme, onSwitchAccount, onAddAccount, onSignOut });
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const branding = useBranding();
     const activeResource = route.resource;
 
     const navSections = [
@@ -158,6 +162,13 @@ export function Shell({
             title: 'SYSTEM',
             items: [
                 {
+                    key: 'branding',
+                    label: 'Branding',
+                    icon: <IconPalette />,
+                    active: route.page === 'branding',
+                    path: '/admin/branding',
+                },
+                {
                     key: 'settings',
                     label: 'Settings',
                     icon: <IconSettings />,
@@ -191,6 +202,7 @@ export function Shell({
 
     const getPageTitle = () => {
         if (route.page === 'dashboard') return 'Dashboard';
+        if (route.page === 'branding') return 'Branding';
         if ((route.page as string) === 'queue') return 'Queue Monitor';
         if (route.page === 'logs') return 'System Logs';
         if ((route.page as string) === 'gateway-history') return 'Gateway History';
@@ -223,7 +235,8 @@ export function Shell({
                             navigate(homePath);
                         }}
                     >
-                        <span className="brand-title">Middleware Payment</span>
+                        <BrandMark branding={branding} size={32} />
+                        <span className="brand-title">{branding.app_name}</span>
                     </a>
                     <button
                         type="button"

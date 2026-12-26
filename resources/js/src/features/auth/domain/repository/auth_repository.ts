@@ -10,6 +10,8 @@ export interface AuthRepository {
     get token(): string | null;
     requestOtp(request: RequestOtpRequest): Promise<RequestOtpResponse>;
     verifyOtp(request: VerifyOtpRequest): Promise<LoginResponse>;
+    getGoogleConfig?(): Promise<{ enabled: boolean }>;
+    exchangeGoogleCode?(code: string): Promise<LoginResponse>;
     getMe(probe?: boolean): Promise<User>;
     logout(): Promise<void>;
     listAccounts(): StoredAccount[];

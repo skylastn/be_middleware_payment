@@ -134,6 +134,7 @@ export function landingPath(user: User | null): string {
         ['gateway-history', '/admin/gateway-history'],
         ['queue', '/admin/queue'],
         ['logs', '/admin/logs'],
+        ['branding', '/admin/branding'],
         ['settings', '/admin/settings'],
         ['users', '/admin/users'],
         ['access-roles', '/admin/access-roles'],
@@ -156,7 +157,7 @@ export function landingPath(user: User | null): string {
 /**
  * Admin-only sidebar entries: never shown to non-admin users, even with an access grant.
  */
-const ADMIN_ONLY_NAV_KEYS = ['users', 'access-roles'];
+const ADMIN_ONLY_NAV_KEYS = ['branding', 'users', 'access-roles'];
 
 function isAdminUser(user: User | null): boolean {
     return !user || user.role === 'admin';

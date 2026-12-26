@@ -5,6 +5,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
 
+Route::get('/favicon.ico', [DashboardController::class, 'favicon'])->name('branding.favicon');
+Route::get('/storage/branding/{filename}', [DashboardController::class, 'brandingAsset'])
+    ->where('filename', '[A-Za-z0-9][A-Za-z0-9._-]*')
+    ->name('branding.asset');
+
 Route::get('/login', [DashboardController::class, 'index'])->name('login');
 Route::post('/logout', [DashboardController::class, 'logout'])->name('logout');
 

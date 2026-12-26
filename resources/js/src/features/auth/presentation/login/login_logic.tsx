@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { User } from '@/features/auth/domain/model/response/user_response';
 import { authService } from '@/features/auth/application/auth_service';
 
@@ -19,6 +19,47 @@ export function useLoginLogic({ onLogin }: UseLoginLogicProps) {
     const [loading, setLoading] = useState<boolean>(false);
     const [resending, setResending] = useState<boolean>(false);
     const [resendIn, setResendIn] = useState<number>(0);
+    const [googleEnabled, setGoogleEnabled] = useState<boolean>(false);
+    const [googleLoading, setGoogleLoading] = useState<boolean>(false);
+    const handledGoogleCallback = useRef<boolean>(false);
+
+    useEffect(() => {
+        authService
+            .getGoogleConfig()
+            .then((config) => setGoogleEnabled(Boolean(config?.enabled)))
+            .catch(() => setGoogleEnabled(false));
+    }, []);
+
+    useEffect(() => {
+        if (handledGoogleCallback.current) {
+            return;
+        }
+        const params = new URLSearchParams(window.location.search);
+        const googleError = params.get('google_error');
+        const googleCode = params.get('google_code');
+        if (!googleError && !googleCode) {
+            return;
+        }
+        handledGoogleCallback.current = true;
+        window.history.replaceState({}, '', window.location.pathname);
+
+        if (googleError) {
+            setError(googleError);
+            return;
+        }
+
+        if (googleCode) {
+            setGoogleLoading(true);
+            setError('');
+            authService
+                .exchangeGoogleCode(googleCode)
+                .then((data) => onLogin(data.user))
+                .catch((exception: any) => {
+                    setError(exception?.message || 'Google sign-in failed.');
+                })
+                .finally(() => setGoogleLoading(false));
+        }
+    }, [onLogin]);
 
     // Countdown until the server-side cooldown allows another code.
     useEffect(() => {
@@ -101,6 +142,12 @@ export function useLoginLogic({ onLogin }: UseLoginLogicProps) {
         setDevCode('');
     }
 
+    function handleGoogleSignIn() {
+        setError('');
+        setGoogleLoading(true);
+        window.location.assign('/api/auth/google/redirect');
+    }
+
     return {
         step,
         email,
@@ -112,10 +159,13 @@ export function useLoginLogic({ onLogin }: UseLoginLogicProps) {
         error,
         info,
         loading,
+        googleEnabled,
+        googleLoading,
         handleRequestOtp,
         handleVerifyOtp,
         handleChangeEmail,
         handleResendOtp,
+        handleGoogleSignIn,
         resendIn,
         resending,
     };
