@@ -16,6 +16,7 @@
         "laravel/sanctum": "^4.5",
         "laravel/telescope": "^5.29",
         "laravel/tinker": "^3.2",
+        "league/flysystem-aws-s3-v3": "^3.0",
         "opcodesio/log-viewer": "^3.24",
         "predis/predis": "^3.8",
         "vladimir-yuldashev/laravel-queue-rabbitmq": "^15.0"

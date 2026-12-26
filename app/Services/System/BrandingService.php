@@ -3,6 +3,7 @@
 namespace App\Services\System;
 
 use App\Model\Entity\Setting;
+use App\Support\MediaStorage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -375,9 +376,9 @@ class BrandingService
 
             $ext = self::detectAssetExtension($slot, $bytes);
             $filename = $slot.'_'.Str::uuid()->toString().'.'.$ext;
-            Storage::disk('public')->put('branding/'.$filename, $bytes);
+            $stored = MediaStorage::putPublicBytes('branding/'.$filename, $bytes);
 
-            return self::STORAGE_PREFIX.$filename;
+            return $stored['url'];
         }
 
         if (strlen($raw) > 500) {
@@ -395,14 +396,7 @@ class BrandingService
 
     private function removeLocalAsset(string $url): void
     {
-        if (! str_starts_with($url, self::STORAGE_PREFIX)) {
-            return;
-        }
-        $filename = substr($url, strlen(self::STORAGE_PREFIX));
-        if (! self::isSafeBrandingFilename($filename)) {
-            return;
-        }
-        Storage::disk('public')->delete('branding/'.$filename);
+        MediaStorage::deleteBrandingAsset($url, self::STORAGE_PREFIX, 'branding/');
     }
 
     public static function isValidHexColor(string $value): bool

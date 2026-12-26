@@ -22,7 +22,7 @@ use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
+use App\Support\MediaStorage;
 use Illuminate\Support\Str;
 
 class PaymentService
@@ -225,12 +225,14 @@ class PaymentService
                     };
 
                     $fileName = 'payment-methods/'.uniqid('pm_').'.'.$imageType;
-                    Storage::disk('public')->put($fileName, $imageBase64);
-                    $data['image'] = $fileName;
+                    $stored = MediaStorage::putPublicBytes($fileName, $imageBase64);
+                    $data['image'] = $stored['disk'] === 's3' ? $stored['url'] : $stored['key'];
                 }
             } elseif (Str::contains($data['image'], '/storage/')) {
                 $parts = explode('/storage/', $data['image']);
                 $data['image'] = end($parts);
+            } elseif (str_starts_with($data['image'], 'http://') || str_starts_with($data['image'], 'https://')) {
+                // Keep external/MinIO HTTPS URLs untouched.
             }
         }
 
