@@ -19,8 +19,9 @@ class LogViewerTokenAuth
             return $next($request);
         }
 
-        $token = $request->bearerToken()
-            ?? $request->cookie(self::COOKIE_NAME);
+        $bearerToken = $request->bearerToken();
+        $cookieToken = $request->cookie(self::COOKIE_NAME);
+        $token = $bearerToken ?? $cookieToken;
 
         if ($token) {
             $accessToken = PersonalAccessToken::findToken($token);
@@ -29,6 +30,25 @@ class LogViewerTokenAuth
             if ($accessToken && $accessToken->tokenable instanceof User && $accessToken->tokenable->isAdmin()
                 && (! $accessToken->expires_at || ! $accessToken->expires_at->isPast())) {
                 Auth::setUser($accessToken->tokenable);
+
+                // Keep the cookie in sync when authenticating via Bearer token so
+                // browser downloads (`window.open`) work without an Authorization header.
+                if ($bearerToken !== null && $cookieToken !== $bearerToken) {
+                    $minutes = $accessToken->expires_at
+                        ? max(1, (int) ceil(now()->diffInSeconds($accessToken->expires_at, false) / 60))
+                        : (int) config('backoffice.token_ttl_minutes', 2880);
+                    cookie()->queue(cookie(
+                        self::COOKIE_NAME,
+                        $bearerToken,
+                        $minutes,
+                        '/',
+                        null,
+                        $request->secure(),
+                        true,
+                        false,
+                        'lax',
+                    ));
+                }
 
                 return $next($request);
             }

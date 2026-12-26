@@ -142,6 +142,37 @@ class ExampleTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_log_viewer_accepts_plaintext_cookie_and_syncs_from_bearer(): void
+    {
+        $admin = User::create([
+            'name' => 'Test Admin Log',
+            'email' => 'lv-cookie-'.uniqid().'@example.com',
+            'password' => bcrypt('password'),
+            'role' => UserRole::ADMIN,
+        ]);
+
+        $plainToken = $admin->createToken('backoffice', ['*'], now()->addHour())->plainTextToken;
+
+        // Calling API with Bearer token queues unencrypted log_viewer_token cookie.
+        $bearerResponse = $this->withHeader('Authorization', 'Bearer '.$plainToken)
+            ->getJson('/log-viewer/api/files');
+        $bearerResponse->assertStatus(200);
+        $bearerResponse->assertPlainCookie('log_viewer_token', $plainToken);
+
+        // Plain (unencrypted) cookie authenticates log-viewer API routes without EncryptCookies failing.
+        $this->withUnencryptedCookie('log_viewer_token', $plainToken)
+            ->getJson('/log-viewer/api/files')
+            ->assertStatus(200);
+
+        // Web logout reads the plain cookie and revokes the token.
+        $this->withUnencryptedCookie('log_viewer_token', $plainToken)
+            ->post('/logout')
+            ->assertRedirect('/login');
+        $this->assertNull(\Laravel\Sanctum\PersonalAccessToken::findToken($plainToken));
+
+        $admin->delete();
+    }
+
     public function test_admin_can_view_resource_tabs(): void
     {
         $admin = new User([

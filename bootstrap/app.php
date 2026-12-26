@@ -22,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // Trusted proxy IPs/CIDRs are configured via config/trustedproxy.php (TRUSTED_PROXIES).
         $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
+        // `log_viewer_token` is issued on `/api/login/verify-otp` (outside `EncryptCookies`),
+        // so exempt it on web and log-viewer routes so download and logout can read it.
+        $middleware->encryptCookies(except: ['log_viewer_token']);
 
         $middleware->alias([
             'admin' => EnsureAdminRole::class,

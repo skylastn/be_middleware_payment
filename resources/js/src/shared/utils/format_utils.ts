@@ -37,9 +37,15 @@ export function navigate(path: string): void {
     window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+function toLocalDateString(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
 export function getTodayDateString(): string {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
+    return toLocalDateString(new Date());
 }
 
 export function getMonthRange(date = new Date()): { startDate: string; endDate: string } {
@@ -56,8 +62,8 @@ export function getLastDaysRange(days: number): { startDate: string; endDate: st
     const start = new Date();
     start.setDate(end.getDate() - (days - 1));
     return {
-        startDate: start.toISOString().split('T')[0],
-        endDate: end.toISOString().split('T')[0],
+        startDate: toLocalDateString(start),
+        endDate: toLocalDateString(end),
     };
 }
 
