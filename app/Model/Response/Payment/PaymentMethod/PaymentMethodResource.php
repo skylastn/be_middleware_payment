@@ -5,6 +5,7 @@ namespace App\Model\Response\Payment\PaymentMethod;
 use App\Model\Response\Payment\PaymentCategory\PaymentCategoryResource;
 use App\Model\Response\Payment\PaymentGateway\PaymentGatewayResource;
 use App\Model\Response\ResponseResource;
+use App\Support\MediaStorage;
 use Illuminate\Http\Request;
 
 class PaymentMethodResource extends ResponseResource
@@ -14,11 +15,12 @@ class PaymentMethodResource extends ResponseResource
         $imageUrl = null;
         if (! empty($this->image)) {
             if (str_starts_with($this->image, 'http://') || str_starts_with($this->image, 'https://')) {
-                $imageUrl = $this->image;
+                $imageUrl = MediaStorage::resolveUrl($this->image);
             } else {
                 $relativePath = ltrim(preg_replace('#^storage/#', '', $this->image), '/');
-                $baseUrl = rtrim(config('app.url'), '/');
-                $imageUrl = $baseUrl.'/storage/'.$relativePath;
+                $imageUrl = MediaStorage::isS3Active()
+                    ? MediaStorage::resolveUrl($relativePath)
+                    : rtrim(config('app.url'), '/').'/storage/'.$relativePath;
             }
         }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Services\System\BrandingService;
+use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -35,6 +36,12 @@ class DashboardController extends Controller
 
         if (str_starts_with($faviconUrl, BrandingService::STORAGE_PREFIX)) {
             $filename = substr($faviconUrl, strlen(BrandingService::STORAGE_PREFIX));
+            $signed = MediaStorage::isS3Active()
+                ? MediaStorage::signedUrl('branding/'.$filename)
+                : null;
+            if ($signed !== null) {
+                return redirect()->away($signed, 302, ['Cache-Control' => 'no-cache']);
+            }
             $resolved = $this->brandingService->resolveAssetFile($filename);
             if ($resolved !== null) {
                 return response()->file($resolved['path'], [
@@ -56,8 +63,15 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function brandingAsset(string $filename): BinaryFileResponse|Response
+    public function brandingAsset(string $filename): BinaryFileResponse|Response|RedirectResponse
     {
+        if (MediaStorage::isS3Active()) {
+            $signed = MediaStorage::signedUrl('branding/'.$filename);
+            if ($signed !== null) {
+                return redirect()->away($signed, 302, ['Cache-Control' => 'no-cache']);
+            }
+        }
+
         $resolved = $this->brandingService->resolveAssetFile($filename);
         if ($resolved === null) {
             return response('Not Found', 404);

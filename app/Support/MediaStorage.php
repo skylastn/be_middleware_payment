@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Unified media storage for branding assets and payment method icons.
@@ -102,6 +103,92 @@ class MediaStorage
             config('filesystems.disks.s3.url'),
             (bool) config('filesystems.disks.s3.use_path_style_endpoint', false),
         );
+    }
+
+    /**
+     * Seconds a presigned media URL stays valid. Private buckets (Garage/MinIO with
+     * anonymous access disabled) require every served URL to be signed.
+     */
+    public static function signedUrlTtl(): int
+    {
+        $ttl = (int) config('filesystems.signed_url_ttl', 3600);
+
+        return $ttl > 0 ? $ttl : 3600;
+    }
+
+    /**
+     * Turn a stored media URL/key into a browser-usable URL.
+     *
+     * Stored values are either `/storage/<key>` (local `public` disk), a bare key
+     * (`payment-methods/pm_x.png`), or a full object URL built from AWS_URL.
+     * Object URLs point at a private bucket, so they are re-signed on the way out.
+     */
+    public static function resolveUrl(?string $url): ?string
+    {
+        $value = trim((string) $url);
+        if ($value === '') {
+            return $url === null ? null : '';
+        }
+
+        if (str_starts_with($value, '/storage/')) {
+            $key = substr($value, strlen('/storage/'));
+            $disk = self::currentDisk();
+
+            return $disk === 's3' ? self::signedUrl($key) : $value;
+        }
+
+        if (str_starts_with($value, 'http://') || str_starts_with($value, 'https://')) {
+            $baseUrl = self::configuredS3BaseUrl();
+            if ($baseUrl === null || ! str_starts_with($value, rtrim($baseUrl, '/').'/')) {
+                return $value;
+            }
+
+            return self::signedUrl(substr($value, strlen(rtrim($baseUrl, '/')) + 1)) ?? $value;
+        }
+
+        return self::currentDisk() === 's3' ? self::signedUrl($value) : $value;
+    }
+
+    /**
+     * Presigned download URL for an object key on the `s3` disk, or null when the
+     * bucket is not configured or signing fails.
+     */
+    public static function signedUrl(string $key): ?string
+    {
+        $key = ltrim($key, '/');
+        if ($key === '' || str_contains($key, '..') || self::configuredS3BaseUrl() === null) {
+            return null;
+        }
+
+        try {
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+            $disk = Storage::disk('s3');
+
+            return $disk->temporaryUrl($key, now()->addSeconds(self::signedUrlTtl()));
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Map the stored media URLs inside a branding payload to browser-usable URLs.
+     *
+     * @param  array<string, mixed>  $branding
+     * @return array<string, mixed>
+     */
+    public static function resolveBrandingUrls(array $branding): array
+    {
+        if (self::currentDisk() !== 's3') {
+            return $branding;
+        }
+
+        foreach (['favicon_url', 'logo_url', 'apple_touch_icon_url'] as $field) {
+            if (isset($branding[$field]) && is_string($branding[$field]) && $branding[$field] !== '') {
+                $branding[$field] = self::resolveUrl($branding[$field]) ?? $branding[$field];
+            }
+        }
+
+        return $branding;
     }
 
     /**

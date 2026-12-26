@@ -125,7 +125,7 @@ class BrandingService
         try {
             $cached = Cache::get(self::CACHE_KEY);
             if (is_array($cached) && isset($cached['app_name'], $cached['accent_color'])) {
-                return $cached;
+                return MediaStorage::resolveBrandingUrls($cached);
             }
         } catch (Throwable) {
             // Fail open to DB.
@@ -139,7 +139,7 @@ class BrandingService
             // Fail open without caching.
         }
 
-        return $config;
+        return MediaStorage::resolveBrandingUrls($config);
     }
 
     /**
