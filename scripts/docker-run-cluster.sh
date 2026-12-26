@@ -63,6 +63,8 @@ IMAGE_TAG="${PASSED_IMAGE_TAG:-${APP_DOCKER_IMAGE:-${APP_NAME:-middleware-paymen
 CLUSTER_NET="${CLUSTER_NETWORK:-middleware-cluster-net}"
 WEB1_PORT="${WEB1_PORT:-2001}"
 WEB2_PORT="${WEB2_PORT:-2002}"
+CLUSTER_MEMORY="${CLUSTER_MEMORY:-2g}"
+CLUSTER_CPUS="${CLUSTER_CPUS:-2.0}"
 CLUSTER_AUTO_MIGRATE="${CLUSTER_AUTO_MIGRATE:-true}"
 CLUSTER_AUTO_SEED="${CLUSTER_AUTO_SEED:-true}"
 HEALTH_TIMEOUT="${CLUSTER_HEALTH_TIMEOUT:-90}"
@@ -72,6 +74,7 @@ echo " Starting Backend 4-Container Cluster"
 echo " Image:        $IMAGE_TAG"
 echo " Build Mode:   $BUILD_MODE"
 echo " Network:      $CLUSTER_NET"
+echo " Limits:       ${CLUSTER_MEMORY} RAM / ${CLUSTER_CPUS} CPU per container"
 echo " Web 1 Port:   127.0.0.1:$WEB1_PORT"
 echo " Web 2 Port:   127.0.0.1:$WEB2_PORT"
 echo " Worker:       payment-worker (Internal queue:work)"
@@ -124,6 +127,8 @@ fi
 COMMON_FLAGS=(
     --restart unless-stopped
     --stop-timeout 15
+    --memory "$CLUSTER_MEMORY"
+    --cpus "$CLUSTER_CPUS"
     --log-driver json-file
     --log-opt max-size=20m
     --log-opt max-file=3

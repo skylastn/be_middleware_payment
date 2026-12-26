@@ -89,8 +89,8 @@ echo "=== Deploy started at $(date) — realtime logs follow (also appended to $
   # The compose declaration makes the external network visible in `docker compose config` etc. when the var is set.
   # When the var is not set, the block uses the default name but (because the service doesn't attach to
   # "external-db" from Compose) it does not cause "network not found" errors.
+  CONTAINER="middleware-payment-${APP_ENV:-prod}"
   if [ -n "$DB_NETWORK" ]; then
-    CONTAINER="${APP_NAME}-${APP_ENV}"
     echo "Connecting $CONTAINER to external network $DB_NETWORK for DB name resolution (e.g. mysql-service)..."
     if docker network connect "$DB_NETWORK" "$CONTAINER" 2>/dev/null; then
       echo "Connected. Restarting $CONTAINER to refresh DNS..."
@@ -100,7 +100,6 @@ echo "=== Deploy started at $(date) — realtime logs follow (also appended to $
     fi
   fi
   if [ -n "$REDIS_NETWORK" ]; then
-    CONTAINER="${APP_NAME}-${APP_ENV}"
     echo "Connecting $CONTAINER to external network $REDIS_NETWORK for Redis name resolution..."
     if docker network connect "$REDIS_NETWORK" "$CONTAINER" 2>/dev/null; then
       echo "Connected. Restarting $CONTAINER to refresh DNS..."

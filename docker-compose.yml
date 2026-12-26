@@ -6,7 +6,9 @@ services:
     # Image tags must be lowercase, so APP_NAME (often "Laravel") is not used here.
     # Override with APP_DOCKER_IMAGE when you need a specific registry tag.
     image: ${APP_DOCKER_IMAGE:-middleware-payment:${APP_ENV:-prod}}
-    container_name: ${APP_NAME}-${APP_ENV}
+    # Use a dedicated Docker container name instead of APP_NAME (which may contain
+    # uppercase letters or spaces, e.g. "Laravel" or "My App").
+    container_name: middleware-payment-${APP_ENV:-prod}
     # Laravel Octane (web server) + queue worker run in the *same* container.
     # We use supervisord (already installed) to manage both as independent, auto-restarting
     # processes. This prevents queue:work from dying after long uptime, Octane max-requests
@@ -24,7 +26,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1024M
+          memory: 2G
           cpus: '2.0'
     logging:
       driver: json-file
