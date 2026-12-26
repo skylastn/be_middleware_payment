@@ -27,11 +27,13 @@ return new class extends Migration
         });
 
         // The admin list filters by time-of-day (hour / start_time / end_time),
-        // which the query builder expresses as TIME(created_at) between ? and ?.
-        // A functional index keeps that predicate sargable. MySQL only: SQLite
-        // has no functional indexes, so the test suite skips it.
-        if (DB::getDriverName() === 'mysql') {
+        // which the query builder expresses as TIME(created_at) / created_at::time
+        // between ? and ?. A functional index keeps that predicate sargable.
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
             DB::statement('ALTER TABLE orders ADD INDEX orders_created_time_idx ((TIME(created_at)))');
+        } elseif ($driver === 'pgsql') {
+            DB::statement('CREATE INDEX IF NOT EXISTS orders_created_time_idx ON orders ((created_at::time))');
         }
     }
 
@@ -46,8 +48,11 @@ return new class extends Migration
             $table->dropIndex('pr_key_idx');
         });
 
-        if (DB::getDriverName() === 'mysql') {
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
             DB::statement('ALTER TABLE orders DROP INDEX orders_created_time_idx');
+        } elseif ($driver === 'pgsql') {
+            DB::statement('DROP INDEX IF EXISTS orders_created_time_idx');
         }
     }
 };

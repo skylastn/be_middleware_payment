@@ -17,9 +17,9 @@ class PaymentCategoryRepository extends BaseRepository
     {
         return PaymentCategory::query()
             ->when($search, function ($query, $search) {
-                $query->where('key', 'like', "%{$search}%")
-                    ->orWhere('title', 'like', "%{$search}%")
-                    ->orWhere('detail', 'like', "%{$search}%");
+                $query->whereLike('key', "%{$search}%")
+                    ->orWhereLike('title', "%{$search}%")
+                    ->orWhereLike('detail', "%{$search}%");
             })
             ->latest()
             ->paginate($perPage);

@@ -199,10 +199,10 @@ class QueueMonitorService
         $query = DB::table('failed_jobs')
             ->when($search, function ($q, $search) {
                 $q->where(function ($sub) use ($search) {
-                    $sub->where('uuid', 'like', "%{$search}%")
-                        ->orWhere('queue', 'like', "%{$search}%")
-                        ->orWhere('payload', 'like', "%{$search}%")
-                        ->orWhere('exception', 'like', "%{$search}%");
+                    $sub->whereLike('uuid', "%{$search}%")
+                        ->orWhereLike('queue', "%{$search}%")
+                        ->orWhereLike('payload', "%{$search}%")
+                        ->orWhereLike('exception', "%{$search}%");
                 });
             })
             ->orderBy('id', 'desc');

@@ -82,16 +82,16 @@ class PaymentMethodRepository extends BaseRepository
         $query = PaymentMethod::with(['category', 'payment_gateway'])
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('key', 'like', "%{$search}%")
-                        ->orWhere('name', 'like', "%{$search}%")
-                        ->orWhere('bankCode', 'like', "%{$search}%")
+                    $q->whereLike('key', "%{$search}%")
+                        ->orWhereLike('name', "%{$search}%")
+                        ->orWhereLike('bankCode', "%{$search}%")
                         ->orWhereHas('category', function ($catQuery) use ($search) {
-                            $catQuery->where('key', 'like', "%{$search}%")
-                                ->orWhere('title', 'like', "%{$search}%");
+                            $catQuery->whereLike('key', "%{$search}%")
+                                ->orWhereLike('title', "%{$search}%");
                         })
                         ->orWhereHas('payment_gateway', function ($gwQuery) use ($search) {
-                            $gwQuery->where('key', 'like', "%{$search}%")
-                                ->orWhere('name', 'like', "%{$search}%");
+                            $gwQuery->whereLike('key', "%{$search}%")
+                                ->orWhereLike('name', "%{$search}%");
                         });
                 });
             })

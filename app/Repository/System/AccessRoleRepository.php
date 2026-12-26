@@ -19,9 +19,9 @@ class AccessRoleRepository extends BaseRepository
         return AccessRole::with('permissions.targets')
             ->when($search, function ($query, string $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('key', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%");
+                    $q->whereLike('name', "%{$search}%")
+                        ->orWhereLike('key', "%{$search}%")
+                        ->orWhereLike('description', "%{$search}%");
                 });
             })
             ->latest()

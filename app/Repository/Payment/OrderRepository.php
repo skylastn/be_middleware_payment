@@ -108,14 +108,14 @@ class OrderRepository extends BaseRepository
         return Order::query()
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('reference', 'like', "%{$search}%")
-                        ->orWhere('id', 'like', "%{$search}%")
-                        ->orWhere('name', 'like', "%{$search}%")
-                        ->orWhere('payment_method', 'like', "%{$search}%")
-                        ->orWhere('type', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%")
-                        ->orWhere('phone', 'like', "%{$search}%")
-                        ->orWhere('notes', 'like', "%{$search}%");
+                    $q->whereLike('reference', "%{$search}%")
+                        ->orWhereLike('id', "%{$search}%")
+                        ->orWhereLike('name', "%{$search}%")
+                        ->orWhereLike('payment_method', "%{$search}%")
+                        ->orWhereLike('type', "%{$search}%")
+                        ->orWhereLike('email', "%{$search}%")
+                        ->orWhereLike('phone', "%{$search}%")
+                        ->orWhereLike('notes', "%{$search}%");
                 });
             })
             ->when($mode && $mode !== 'all', fn ($query) => $query->where('mode', $mode))

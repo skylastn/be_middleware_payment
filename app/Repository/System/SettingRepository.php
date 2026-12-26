@@ -17,8 +17,8 @@ class SettingRepository extends BaseRepository
     {
         return Setting::query()
             ->when($search, function ($query, $search) {
-                $query->where('key', 'like', "%{$search}%")
-                    ->orWhere('value', 'like', "%{$search}%");
+                $query->whereLike('key', "%{$search}%")
+                    ->orWhereLike('value', "%{$search}%");
             })
             ->latest()
             ->paginate($perPage);

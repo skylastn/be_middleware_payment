@@ -22,9 +22,9 @@ class PaymentGatewayRepository extends BaseRepository
     {
         return PaymentGateway::query()
             ->when($search, function ($query, $search) {
-                $query->where('key', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+                $query->whereLike('key', "%{$search}%")
+                    ->orWhereLike('name', "%{$search}%")
+                    ->orWhereLike('description', "%{$search}%");
             })
             ->latest()
             ->paginate($perPage);

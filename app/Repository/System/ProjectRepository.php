@@ -31,11 +31,11 @@ class ProjectRepository extends BaseRepository
         return Project::query()
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('type', 'like', "%{$search}%")
-                        ->orWhere('slug', 'like', "%{$search}%")
-                        ->orWhere('key', 'like', "%{$search}%")
-                        ->orWhere('callback', 'like', "%{$search}%");
+                    $q->whereLike('name', "%{$search}%")
+                        ->orWhereLike('type', "%{$search}%")
+                        ->orWhereLike('slug', "%{$search}%")
+                        ->orWhereLike('key', "%{$search}%")
+                        ->orWhereLike('callback', "%{$search}%");
                 });
             })
             ->when($slug && $slug !== 'all', fn ($query) => $query->where('slug', $slug))
@@ -78,9 +78,9 @@ class ProjectRepository extends BaseRepository
         return DB::table($tableName)
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('key', 'like', "%{$search}%")
-                        ->orWhere('value', 'like', "%{$search}%")
-                        ->orWhere('ip', 'like', "%{$search}%");
+                    $q->whereLike('key', "%{$search}%")
+                        ->orWhereLike('value', "%{$search}%")
+                        ->orWhereLike('ip', "%{$search}%");
                 });
             })
             ->when($key && $key !== 'all', fn ($query) => $query->where('key', $key))

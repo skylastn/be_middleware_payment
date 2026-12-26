@@ -85,10 +85,10 @@ return new class extends Migration
                     ->where(function ($query) use ($hasType) {
                         if ($hasType) {
                             $query->whereIn('type', ['qris', 'QRIS'])
-                                ->orWhere('name', 'LIKE', '%QRIS%')
+                                ->orWhereLike('name', '%QRIS%')
                                 ->orWhereIn('key', ['SP', 'NQ', 'DQ', 'SQ', 'LQ', 'qris', 'QRIS']);
                         } else {
-                            $query->where('name', 'LIKE', '%QRIS%')
+                            $query->whereLike('name', '%QRIS%')
                                 ->orWhereIn('key', ['SP', 'NQ', 'DQ', 'SQ', 'LQ', 'qris', 'QRIS']);
                         }
                     })
@@ -106,12 +106,12 @@ return new class extends Migration
                         if ($hasType) {
                             $query->whereIn('type', $vaTypes)
                                 ->orWhereIn('key', $vaKeys)
-                                ->orWhere('name', 'LIKE', '%VA%')
-                                ->orWhere('name', 'LIKE', '%Virtual Account%');
+                                ->orWhereLike('name', '%VA%')
+                                ->orWhereLike('name', '%Virtual Account%');
                         } else {
                             $query->whereIn('key', $vaKeys)
-                                ->orWhere('name', 'LIKE', '%VA%')
-                                ->orWhere('name', 'LIKE', '%Virtual Account%');
+                                ->orWhereLike('name', '%VA%')
+                                ->orWhereLike('name', '%Virtual Account%');
                         }
                     })
                     ->update(['category_id' => $catVa]);
@@ -128,12 +128,12 @@ return new class extends Migration
                         if ($hasType) {
                             $query->whereIn('type', $ccTypes)
                                 ->orWhereIn('key', $ccKeys)
-                                ->orWhere('name', 'LIKE', '%Credit Card%')
-                                ->orWhere('name', 'LIKE', '%CREDIT CARD%');
+                                ->orWhereLike('name', '%Credit Card%')
+                                ->orWhereLike('name', '%CREDIT CARD%');
                         } else {
                             $query->whereIn('key', $ccKeys)
-                                ->orWhere('name', 'LIKE', '%Credit Card%')
-                                ->orWhere('name', 'LIKE', '%CREDIT CARD%');
+                                ->orWhereLike('name', '%Credit Card%')
+                                ->orWhereLike('name', '%CREDIT CARD%');
                         }
                     })
                     ->update(['category_id' => $catCc]);
@@ -150,18 +150,18 @@ return new class extends Migration
                         if ($hasType) {
                             $query->whereIn('type', $ewalletTypes)
                                 ->orWhereIn('key', $ewalletKeys)
-                                ->orWhere('name', 'LIKE', '%OVO%')
-                                ->orWhere('name', 'LIKE', '%DANA%')
-                                ->orWhere('name', 'LIKE', '%SHOPEEPAY APP%')
-                                ->orWhere('name', 'LIKE', '%LINKAJA APP%')
-                                ->orWhere('name', 'LIKE', '%PAYLATER%');
+                                ->orWhereLike('name', '%OVO%')
+                                ->orWhereLike('name', '%DANA%')
+                                ->orWhereLike('name', '%SHOPEEPAY APP%')
+                                ->orWhereLike('name', '%LINKAJA APP%')
+                                ->orWhereLike('name', '%PAYLATER%');
                         } else {
                             $query->whereIn('key', $ewalletKeys)
-                                ->orWhere('name', 'LIKE', '%OVO%')
-                                ->orWhere('name', 'LIKE', '%DANA%')
-                                ->orWhere('name', 'LIKE', '%SHOPEEPAY APP%')
-                                ->orWhere('name', 'LIKE', '%LINKAJA APP%')
-                                ->orWhere('name', 'LIKE', '%PAYLATER%');
+                                ->orWhereLike('name', '%OVO%')
+                                ->orWhereLike('name', '%DANA%')
+                                ->orWhereLike('name', '%SHOPEEPAY APP%')
+                                ->orWhereLike('name', '%LINKAJA APP%')
+                                ->orWhereLike('name', '%PAYLATER%');
                         }
                     })
                     ->update(['category_id' => $catEwallet]);
@@ -178,14 +178,14 @@ return new class extends Migration
                         if ($hasType) {
                             $query->whereIn('type', $retailTypes)
                                 ->orWhereIn('key', $retailKeys)
-                                ->orWhere('name', 'LIKE', '%INDOMARET%')
-                                ->orWhere('name', 'LIKE', '%ALFAMART%')
-                                ->orWhere('name', 'LIKE', '%RETAIL%');
+                                ->orWhereLike('name', '%INDOMARET%')
+                                ->orWhereLike('name', '%ALFAMART%')
+                                ->orWhereLike('name', '%RETAIL%');
                         } else {
                             $query->whereIn('key', $retailKeys)
-                                ->orWhere('name', 'LIKE', '%INDOMARET%')
-                                ->orWhere('name', 'LIKE', '%ALFAMART%')
-                                ->orWhere('name', 'LIKE', '%RETAIL%');
+                                ->orWhereLike('name', '%INDOMARET%')
+                                ->orWhereLike('name', '%ALFAMART%')
+                                ->orWhereLike('name', '%RETAIL%');
                         }
                     })
                     ->update(['category_id' => $catRetail]);

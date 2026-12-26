@@ -46,9 +46,9 @@ class PaymentRepositoryRepository extends BaseRepository
         return PaymentRepository::query()
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('key', 'like', "%{$search}%")
-                        ->orWhere('payment_gateway_id', 'like', "%{$search}%")
-                        ->orWhere('value', 'like', "%{$search}%");
+                    $q->whereLike('key', "%{$search}%")
+                        ->orWhereLike('payment_gateway_id', "%{$search}%")
+                        ->orWhereLike('value', "%{$search}%");
                 });
             })
             ->when($mode && $mode !== 'all', fn ($query) => $query->where('mode', $mode))

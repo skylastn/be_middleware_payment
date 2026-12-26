@@ -30,8 +30,8 @@ class UserRepository extends BaseRepository
         return User::with('accessRole')
             ->when($search, function ($query, string $search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
+                    $q->whereLike('name', "%{$search}%")
+                        ->orWhereLike('email', "%{$search}%");
                 });
             })
             ->when($role, fn ($query, string $role) => $query->where('role', $role))
